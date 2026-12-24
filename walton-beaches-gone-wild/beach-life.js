@@ -1,8 +1,8 @@
-import {sculptSleeper,makeRentalChair} from './beach-objects.js';
+import {makeSleeper,makeRentalChair} from './beach-objects.js';
 // Original image-based beach scene, with independent crowd and traffic simulations.
 export function createBeachLife({T,S,roles,shadow,notice,bark}){
   const rng=(a,b)=>a+Math.random()*(b-a),clamp=T.MathUtils.clamp;
-  const names=['sleep-1','sleep-2','sleep-3','private-security','ghost-chair','ghost-chair-back','seat1-empty','seat1-rise-1','seat1-rise-2','seat1-rise-3','dog-leash-inspection','npc-walk1','npc-walk2','npc-walk3','npc-walk4','npc-walk5','npc-walk6','npc-fish','npc-seat1','npc-seat2','npc-family','npc-carry','npc-build','npc-swim','prop-tent','prop-chairs','castle-intact','castle-damaged','castle-flat','pickup','code','lifeguard','front-sheriff','front-code','front-lifeguard','side-sheriff','side-code','side-lifeguard','gear-tent','gear-umbrella','gear-chairs','flat-person1','flat-person2','flat-person3','water-raft','water-family','water-couple','water-ring'];
+  const names=['sleep-body-1','sleep-body-2','sleep-body-3','sleep-towel-1','sleep-towel-2','sleep-towel-3','private-security','ghost-chair','ghost-chair-back','seat1-empty','seat1-rise-1','seat1-rise-2','seat1-rise-3','dog-leash-inspection','npc-walk1','npc-walk2','npc-walk3','npc-walk4','npc-walk5','npc-walk6','npc-fish','npc-seat1','npc-seat2','npc-family','npc-carry','npc-build','npc-swim','prop-tent','prop-chairs','castle-intact','castle-damaged','castle-flat','pickup','code','lifeguard','front-sheriff','front-code','front-lifeguard','side-sheriff','side-code','side-lifeguard','gear-tent','gear-umbrella','gear-chairs','flat-person1','flat-person2','flat-person3','water-raft','water-family','water-couple','water-ring'];
   const cycles=['fishing-cast','fisher2-walk','family2','family3','family4','family','family-front','family-back','carry','builder-walk','builder-run','run','stumble1','stumble2','stumble3','swim1','swim2','fisher','fisher-front','fisher-back','seat1-walk','seat2-walk'];
   for(let i=1;i<=6;i++)cycles.push('walk'+i,'walk'+i+'-front','walk'+i+'-back');
   for(const c of cycles)for(let i=0;i<4;i++)names.push(c+'-'+i);
@@ -24,9 +24,10 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
   function display(o,image=o.image){
     if(o.hidden){o.sprite.visible=false;if(o.shadow)o.shadow.visible=false;if(o.ground)o.ground.visible=false;if(o.model)o.model.visible=false;return}
     if(o.type==='sleeper'){
-      const tex=textures[o.kind];if(!tex)return;
+      const i=o.kind.slice(-1),body=textures['sleep-body-'+i],towel=textures['sleep-towel-'+i];
+      if(!body||!towel)return;
       if(!o.ground){
-        o.ground=sculptSleeper(T,tex,o.kind,o.blanketLength);
+        o.ground=makeSleeper(T,body,towel,o.kind,o.blanketLength);
         group.add(o.ground);
       }
       o.ground.rotation.set(-Math.PI/2,0,o.blanketAngle);
@@ -55,7 +56,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     o.sprite.position.set(o.x,o.y??.018,o.z);
     if(o.shadow){o.shadow.position.set(o.x+.13,.014,o.z+.05);o.shadow.scale.set((o.width||o.h*ratio)*.9,o.type==='vehicle'?o.length*1.1:Math.max(.6,o.h*.5),1)}
   }
-  function dispose(o){if(o.model)group.remove(o.model);group.remove(o.sprite);o.mat.dispose();if(o.shadow){group.remove(o.shadow);o.shadow.geometry.dispose();o.shadow.material.dispose()}if(o.ground){group.remove(o.ground);o.ground.geometry.dispose();o.ground.material.dispose()}if(o.impactMark){group.remove(o.impactMark);o.impactMark.geometry.dispose();o.impactMark.material.dispose()}if(o.line){group.remove(o.line);o.line.geometry.dispose();o.line.material.dispose()}}
+  function dispose(o){if(o.model)group.remove(o.model);group.remove(o.sprite);o.mat.dispose();if(o.shadow){group.remove(o.shadow);o.shadow.geometry.dispose();o.shadow.material.dispose()}if(o.ground){group.remove(o.ground);o.ground.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose()}})}if(o.impactMark){group.remove(o.impactMark);o.impactMark.geometry.dispose();o.impactMark.material.dispose()}if(o.line){group.remove(o.line);o.line.geometry.dispose();o.line.material.dispose()}}
   function clear(){for(const o of [...units,...traffic,...castles])dispose(o);units.length=traffic.length=castles.length=0}
   function add(kind,x,z,h,opts={}){const o=obj(kind,x,z,h,opts);units.push(o);return o}
   function castle(x,z){const o=obj('castle-intact',x,z,.62,{radius:.65,stage:0});castles.push(o);return o}

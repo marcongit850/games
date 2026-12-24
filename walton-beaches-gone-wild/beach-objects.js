@@ -1,81 +1,41 @@
-// Sculpted photo-textured sleepers and genuinely oriented rental furniture.
-// Shapes are mapped to the existing overhead photographs, in normalized UVs.
-const contours={
-  'sleep-1':[
-    [.51,.078,.51,.128,.083,.052,.195],
-    [.49,.218,.50,.405,.225,.095,.255],
-    [.50,.452,.50,.526,.218,.080,.220],
-    [.32,.253,.225,.371,.081,.065,.115],
-    [.225,.365,.205,.49,.051,.062,.105],
-    [.205,.49,.208,.55,.054,.030,.080],
-    [.68,.255,.767,.37,.082,.065,.115],
-    [.767,.37,.785,.49,.051,.062,.105],
-    [.785,.49,.778,.55,.054,.030,.080],
-    [.385,.555,.380,.675,.084,.085,.157],
-    [.38,.68,.355,.86,.057,.059,.105],
-    [.355,.86,.34,.927,.057,.039,.08],
-    [.615,.55,.622,.675,.084,.085,.157],
-    [.622,.68,.65,.87,.057,.059,.105],
-    [.65,.87,.68,.934,.058,.039,.08],
-  ],
-  'sleep-2':[
-    [.34,.14,.35,.195,.125,.067,.24],
-    [.39,.24,.51,.42,.15,.078,.285],
-    [.51,.44,.56,.54,.19,.09,.32],
-    [.33,.26,.245,.39,.07,.05,.15],
-    [.245,.39,.204,.205,.047,.08,.115],
-    [.21,.18,.22,.24,.058,.037,.105],
-    [.51,.535,.25,.633,.102,.065,.185],
-    [.25,.633,.48,.80,.064,.085,.145],
-    [.48,.80,.53,.91,.067,.051,.09],
-    [.55,.58,.35,.65,.079,.060,.155],
-    [.35,.66,.57,.81,.061,.077,.11],
-    [.57,.81,.555,.902,.055,.04,.085],
-    [.72,.18,.72,.18,.16,.102,.045], // sun hat next to her
-  ],
-  'sleep-3':[
-    [.52,.075,.52,.13,.115,.062,.20],
-    [.50,.245,.50,.403,.23,.084,.24],
-    [.50,.465,.50,.54,.22,.088,.225],
-    [.31,.26,.185,.135,.079,.06,.14],
-    [.185,.135,.37,.106,.071,.047,.125],
-    [.69,.26,.815,.135,.079,.06,.14],
-    [.815,.135,.65,.106,.071,.047,.125],
-    [.38,.55,.36,.68,.081,.084,.155],
-    [.36,.68,.34,.87,.06,.064,.12],
-    [.34,.87,.335,.956,.059,.04,.09],
-    [.62,.55,.64,.68,.081,.084,.155],
-    [.64,.68,.66,.87,.06,.064,.12],
-    [.66,.87,.675,.956,.059,.04,.09],
-  ]
-};
-function raisedProfile(u,v,parts){
-  let h=0;
-  for(const [ax,ay,bx,by,rx,ry,height] of parts){
-    const px=(u-ax)/rx,py=(v-ay)/ry,dx=(bx-ax)/rx,dy=(by-ay)/ry;
-    const den=dx*dx+dy*dy,t=den?Math.max(0,Math.min(1,(px*dx+py*dy)/den)):0;
-    const dist=(px-dx*t)**2+(py-dy*t)**2;
-    if(dist<1)h=Math.max(h,height*Math.sqrt(1-dist));
-  }
-  return h;
+// Separate photo-textured towels, dimensional sleeping adults, and rental chairs.
+// The alpha-derived depth samples follow the exact isolated human silhouettes.
+import {sleeperProfiles} from './sleeper-depths.js';
+
+function depthAt(profile,u,v){
+  const x=Math.max(0,Math.min(profile.cols-1,u*(profile.cols-1)));
+  const y=Math.max(0,Math.min(profile.rows-1,v*(profile.rows-1)));
+  const x0=Math.floor(x),y0=Math.floor(y),x1=Math.min(x0+1,profile.cols-1),y1=Math.min(y0+1,profile.rows-1);
+  const fx=x-x0,fy=y-y0;
+  const at=(xx,yy)=>profile.heights[yy*profile.cols+xx]/1000;
+  return (at(x0,y0)*(1-fx)+at(x1,y0)*fx)*(1-fy)+(at(x0,y1)*(1-fx)+at(x1,y1)*fx)*fy;
 }
-export function sculptSleeper(T,texture,kind,length){
-  const width=length*texture.image.width/texture.image.height;
-  // The towel edges are at sand height; body silhouettes are raised continuously
-  // into a rounded surface instead of using an upright sprite or flat decal.
-  const g=new T.PlaneGeometry(width,length,64,96),pos=g.attributes.position,uv=g.attributes.uv;
-  for(let i=0;i<pos.count;i++)pos.setZ(i,raisedProfile(uv.getX(i),1-uv.getY(i),contours[kind]||contours['sleep-1']));
-  pos.needsUpdate=true;g.computeVertexNormals();g.computeBoundingBox();
-  const n=g.attributes.normal,colors=new Float32Array(pos.count*3),sun=new T.Vector3(-.42,-.31,.85).normalize();
+
+export function makeSleeper(T,bodyTexture,towelTexture,kind,blanketLength){
+  const profile=sleeperProfiles[kind],g=new T.Group();
+  g.name='Beach towel and separate sleeping beachgoer';
+  const bodyLength=blanketLength*profile.lengthRatio,bodyWidth=bodyLength*bodyTexture.image.width/bodyTexture.image.height;
+  const towelWidth=blanketLength*towelTexture.image.width/towelTexture.image.height;
+  // Separate fabric geometry stays perfectly flat on the sand.
+  const towel=new T.Mesh(new T.PlaneGeometry(towelWidth,blanketLength),new T.MeshBasicMaterial({map:towelTexture,transparent:true,alphaTest:.045,depthWrite:true,toneMapped:false,side:T.DoubleSide}));
+  towel.name='Separate flat beach towel';g.add(towel);
+  // A subtly enlarged, offset silhouette makes the contact with the fabric obvious.
+  const contact=new T.Mesh(new T.PlaneGeometry(bodyWidth*1.04,bodyLength*1.018),new T.MeshBasicMaterial({map:bodyTexture,color:0x17232b,transparent:true,opacity:.29,depthWrite:false,toneMapped:false,alphaTest:.008,side:T.DoubleSide}));
+  contact.position.set(.038,-.025,.007);contact.name='Body contact shadow';contact.renderOrder=1;g.add(contact);
+  const geometry=new T.PlaneGeometry(bodyWidth,bodyLength,profile.cols-1,profile.rows-1),pos=geometry.attributes.position,uv=geometry.attributes.uv;
+  for(let i=0;i<pos.count;i++)pos.setZ(i,depthAt(profile,uv.getX(i),1-uv.getY(i)));
+  pos.needsUpdate=true;geometry.computeVertexNormals();geometry.computeBoundingBox();
+  // Modelled contours get direction-dependent shading, independent of towel.
+  const n=geometry.attributes.normal,colors=new Float32Array(pos.count*3),sun=new T.Vector3(-.42,-.31,.85).normalize();
   for(let i=0;i<pos.count;i++){
     const directional=Math.max(0,n.getX(i)*sun.x+n.getY(i)*sun.y+n.getZ(i)*sun.z);
-    const light=.66+.34*directional;
-    colors.set([light,light,light],i*3);
+    const light=.80+.20*directional;colors.set([light,light,light],i*3);
   }
-  g.setAttribute('color',new T.BufferAttribute(colors,3));
-  const m=new T.MeshBasicMaterial({map:texture,vertexColors:true,transparent:true,alphaTest:.055,depthWrite:true,toneMapped:false,side:T.DoubleSide});
-  const mesh=new T.Mesh(g,m);mesh.name='Dimensional sleeping beachgoer';mesh.rotation.x=-Math.PI/2;
-  return mesh;
+  geometry.setAttribute('color',new T.BufferAttribute(colors,3));
+  const body=new T.Mesh(geometry,new T.MeshBasicMaterial({map:bodyTexture,vertexColors:true,transparent:true,alphaTest:.06,depthWrite:true,toneMapped:false,side:T.DoubleSide}));
+  body.name='Raised isolated human body';body.position.z=.026;body.renderOrder=2;g.add(body);
+  g.rotation.x=-Math.PI/2;
+  return g;
 }
 
 // Each chair is an actual freestanding wooden frame with shaped canvas panels.
