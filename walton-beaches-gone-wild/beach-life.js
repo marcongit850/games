@@ -8,7 +8,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
   // Separate photographic views of each original seated group, not mirrored
   // or edge-on planes. Their world heading never changes.
   for(const n of ['measure-guests','measure-late-guests'])for(const angle of ['right','back','left'])names.push(n+'-'+angle);
-  names.push('sound-inspection-0','sound-inspection-1','sound-inspection-2','sound-inspection-3','bonfire-officer-0','bonfire-officer-1','bonfire-officer-2','bonfire-guests','football-dad-throw','football-dad-catch','football-son-catch','football-son-throw');
+  names.push('sound-inspection-0','sound-inspection-1','sound-inspection-2','sound-inspection-3','football-dad-throw','football-dad-catch','football-son-catch','football-son-throw');
   const cycles=['fishing-cast','fisher2-walk','family2','family3','family4','family','family-front','family-back','carry','builder-walk','builder-run','run','stumble1','stumble2','stumble3','swim1','swim2','fisher','fisher-front','fisher-back','seat1-walk','seat2-walk'];
   for(let i=1;i<=6;i++)cycles.push('walk'+i,'walk'+i+'-front','walk'+i+'-back');
   for(const c of cycles)for(let i=0;i<4;i++)names.push(c+'-'+i);
@@ -38,7 +38,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
   }
   const tapeTexture=new T.DataTexture(tapePixels,512,16,T.RGBAFormat);
   tapeTexture.colorSpace=T.SRGBColorSpace;tapeTexture.magFilter=T.LinearFilter;tapeTexture.minFilter=T.LinearFilter;tapeTexture.needsUpdate=true;
-  const extras=createExtraBeachScenes({T,group,add,tapeTexture,shadow});
+  const extras=createExtraBeachScenes({T,group,add});
   function measureScene(o,time){
     // Matches the two principal wave terms of the beach shader.
     const edge=.12+.42*Math.sin(time*1.2+o.homeZ*.21)+.24*Math.sin(o.homeZ*.61+time*.8);
