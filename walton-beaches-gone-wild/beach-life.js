@@ -15,11 +15,14 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
   const textures={},mirrors={},loader=new T.TextureLoader();
   for(const n of names)loader.load('./assets/'+n+'.webp',map=>{map.colorSpace=T.SRGBColorSpace;textures[n]=map});
   const units=[],traffic=[],castles=[],flattenedSleepers=new Set();
-  let viewCamera=null;
+  let viewCamera=null,viewRole=null;
   const wrapAngle=a=>Math.atan2(Math.sin(a),Math.cos(a));
   function guestTexture(o){
     const facing=o.facingYaw??-1.0;
-    if(!viewCamera)return o.kind;
+    // A seated group is a single stable photographic tableau for walking.
+    // Do not swap photographs at close range: alternate views vary in
+    // silhouette, chair spacing and composition despite matched identities.
+    if(viewRole==='beachgoer'||!viewCamera)return o.kind;
     const relative=wrapAngle(Math.atan2(viewCamera.position.x-o.x,viewCamera.position.z-o.z)-facing);
     let sector=(Math.round(relative/(Math.PI/2))+4)%4;
     // A small deadband keeps the view from flickering at the angle boundary.
@@ -249,7 +252,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     const o=obj(r.asset,x,z,r.height,{type:'vehicle',role,dir,v:speed,cruiseSpeed:speed,laneX:x,react,avoidX:null,width:r.width,length:r.halfL*2,halfW:r.halfW,halfL:r.halfL,playerContact:false});
     traffic.push(o);
   }
-  function reset(role,p,continueLap=false){if(!continueLap)flattenedSleepers.clear();populate();shuffle();spawnTimer=6.6;elapsed=0;nextDirection=1;passCount=0;if(role==='beachgoer'){spawn(p,-1,21,true);spawn(p,1,30);nextDirection=-1;spawnTimer=4.2}}
+  function reset(role,p,continueLap=false){viewRole=role;viewCamera=null;if(!continueLap)flattenedSleepers.clear();populate();shuffle();spawnTimer=6.6;elapsed=0;nextDirection=1;passCount=0;if(role==='beachgoer'){spawn(p,-1,21,true);spawn(p,1,30);nextDirection=-1;spawnTimer=4.2}}
   function safeSpot(p,car){
     const basis=car?.x??p.x, side=p.x>=basis?1:-1;
     for(const n of [side*4,-side*4,side*6,-side*6,side*9,-side*9]){
@@ -358,7 +361,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     }
   }
   function update(dt,{player:p,role,yaw,v,state,camera,playerVulnerable=false,onPlayerHit,waterTime}){
-    viewCamera=camera;
+    viewCamera=camera;viewRole=role;
     if(state==='pick'||state==='paused')dt=0;
     elapsed+=dt;waterTime=waterTime??elapsed;
     const threats=traffic.map(o=>({source:o,x:o.x,z:o.z,v:o.v,yaw:o.dir===1?0:Math.PI,w:o.halfW}));
