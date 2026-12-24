@@ -299,6 +299,15 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
       if(byPlayer)notice(c.stage===1?'Sandcastle crumbled!':'Sandcastle flattened!');
     }
   }
+  // A walking player's foot contact changes only the sandcastle mesh/sprite.
+  // No blocking, knockback or contact with nearby beachgoers is needed.
+  function stepOnCastles(x,z){
+    for(const c of castles){
+      if(c.stage>=2||Math.hypot(c.x-x,c.z-z)>c.radius*.75+.22)continue;
+      c.stage=2;c.image='castle-flat';c.h=.09;c.width=1.05;c.hitAt=elapsed;
+      notice('Sandcastle flattened!');
+    }
+  }
   function update(dt,{player:p,role,yaw,v,state,camera,playerVulnerable=false,onPlayerHit,waterTime}){
     if(state==='pick'||state==='paused')dt=0;
     elapsed+=dt;waterTime=waterTime??elapsed;
@@ -504,6 +513,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     }
     if(role==='beachgoer'){
       const tick=state==='play'?dt:0;
+      if(tick>0&&Math.abs(v)>.12)stepOnCastles(p.x,p.z);
       spawnTimer-=tick;
       if(spawnTimer<=0&&traffic.length<3){
         // Refill passing traffic every few seconds, alternating approaches.
