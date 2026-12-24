@@ -201,7 +201,7 @@ $('changeRole').onclick=$('menuReturn').onclick=menu;
 function stop(){if(state==='pick')return;cruise=false;keys={};state='paused';$('end').hidden=false;$('title').textContent='Paused';$('score').textContent=role==='beachgoer'?'Walk with the arrows or WASD.':'▲ drives forward. ▼ brakes, then reverses.';$('resume').hidden=false}
 $('restart').onclick=reset;$('resume').onclick=()=>{state='play';$('end').hidden=true};$('pause').onclick=()=>{if(state==='paused')$('resume').click();else stop()};
 let controls={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'up',s:'down',a:'left',d:'right'};
-onkeydown=e=>{if($('aboutDialog')?.open)return;if(e.code==='Space'&&state!=='pick'){e.preventDefault();if(!e.repeat&&state!=='paused'&&playerDown<=0)cruise=!cruise;return}if(e.key==='Escape'&&!e.repeat&&state!=='pick')$('pause').click();if(controls[e.key]&&state!=='pick'){e.preventDefault();keys[controls[e.key]]=1}};
+onkeydown=e=>{if($('aboutDialog')?.open||e.target?.closest?.('form[data-signup]'))return;if(e.code==='Space'&&state!=='pick'){e.preventDefault();if(!e.repeat&&state!=='paused'&&playerDown<=0)cruise=!cruise;return}if(e.key==='Escape'&&!e.repeat&&state!=='pick')$('pause').click();if(controls[e.key]&&state!=='pick'){e.preventDefault();keys[controls[e.key]]=1}};
 onkeyup=e=>{if(!$('aboutDialog')?.open)keys[controls[e.key]]=0};
 for(let el of document.querySelectorAll('[data-k]')){el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);keys[el.dataset.k]=1};el.onlostpointercapture=el.onpointercancel=el.onpointerup=()=>keys[el.dataset.k]=0}
 onblur=()=>{keys={};if(state==='play')stop()};

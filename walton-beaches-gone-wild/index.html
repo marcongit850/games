@@ -55,19 +55,60 @@ body.picking #musicToggle{top:4%;right:3%;background:#0a263ddf}
 #aboutDialog .about-references{font-size:14px;line-height:1.55}
 #aboutDialog .about-conclusion{border-top:1px solid #d1e1e2;padding-top:18px;margin-top:8px;font-weight:500}
 
+
+/* Compact update signup, responsive on desktop and mobile, and accessible
+   during pause without intercepting the player's typing. */
+.game-signup{flex-shrink:0;width:min(500px,100%);margin:14px auto 0;padding:13px 15px;border:1px solid #8ad5da65;border-radius:13px;background:#082b40df;text-align:center;color:#fff;box-sizing:border-box;touch-action:pan-y}
+.game-signup .signup-heading{display:block;font:bold 16px/1.2 Arial,sans-serif;color:#f8df53;margin-bottom:8px}
+.signup-fields{display:flex;gap:7px;align-items:stretch;justify-content:center}
+.signup-fields[hidden]{display:none}
+.signup-fields input[type=email]{box-sizing:border-box;min-width:0;width:100%;flex:1;border:1px solid #9ad0d9;border-radius:8px;background:#f7fcfc;color:#10283a;padding:10px 11px;font:400 16px/1.2 Arial,sans-serif;user-select:text;-webkit-user-select:text;touch-action:manipulation}
+.signup-fields button,#end .signup-fields button{flex:0 0 auto;width:auto;margin:0;padding:9px 13px;border-radius:8px;white-space:nowrap;min-height:42px;touch-action:manipulation}
+.signup-fields button:disabled{opacity:.55;cursor:not-allowed}
+.signup-status{min-height:0;display:block;font:400 12px/1.3 Arial,sans-serif;color:#d1e4ed;margin:6px 0 0;letter-spacing:0}
+.signup-status:empty{display:none}
+.signup-status[data-kind=success]{color:#b9ffc9;font-weight:bold}
+.signup-status[data-kind=error]{color:#ffd7ab}
+.signup-consent{display:block;font:400 11px/1.3 Arial,sans-serif;color:#c7dce5;letter-spacing:0;margin-top:7px}
+.signup-trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+#end{max-height:92vh;max-height:92dvh;overflow:auto;touch-action:pan-y;overscroll-behavior:contain}
+#end .game-signup{padding:11px 9px}
+#picker{justify-content:safe center}
+@media(max-width:700px){#picker{justify-content:flex-start;padding-top:20px;padding-bottom:24px}.game-signup{margin-top:9px}.signup-fields button{padding:8px 12px}#picker>.about-trigger{margin-top:12px}.start-logo{max-height:21vh}}
+@media(max-height:650px) and (min-width:701px){#picker{justify-content:flex-start;padding-top:12px}.start-logo{max-height:20vh}.role img{height:clamp(77px,20vh,155px)}#picker h2{margin:9px 0 13px}#picker>.about-trigger{margin:10px 0 2px}}
+@media(max-width:360px){.signup-fields{flex-direction:column}.signup-fields button,#end .signup-fields button{width:100%}}
+
 </style>
 <body class="picking"><audio id="soundtrack" src="./assets/soundtrack.mp3" preload="auto" loop playsinline></audio><button id="musicToggle" aria-label="Play music" aria-pressed="false">♪ Play Music</button><div id="load">Loading Walton County…</div>
 <header><div class="glass"><img class="hud-logo" src="./assets/logo.webp" alt="Walton Beaches Gone Wild"><small id="roleName">SHERIFF</small></div><div style="display:flex;gap:6px"><button id="changeRole" aria-label="Change role">Change role</button><button id="cruise" style="position:fixed;right:3%;bottom:20%">Auto Drive</button><button id="pause" aria-label="Pause">Ⅱ</button></div></header>
 <div id="tip" class="glass"><div id="msg">Explore the beach</div><small>SPACE TO AUTO MOVE • ARROWS OR WASD</small></div>
 <div id="notice" hidden></div>
 <footer><div><button data-k="left" aria-label="Left">◀</button><button data-k="right" aria-label="Right">▶</button></div><div id="dial"><b id="speed">0</b><small>MPH</small></div><div><button data-k="down" aria-label="Brake and reverse">▼</button><button data-k="up" aria-label="Accelerate" class="yellow">▲</button></div></footer>
-<div id="end" hidden><small>WALTON BEACHES GONE WILD</small><h1 id="title">Paused</h1><p id="score"></p><button id="resume" class="yellow">Resume</button><button id="restart">Restart</button><button id="menuReturn">Change role</button><button class="about-trigger" data-open-about>What's This About?</button></div>
+<div id="end" hidden><small>WALTON BEACHES GONE WILD</small><h1 id="title">Paused</h1><p id="score"></p><button id="resume" class="yellow">Resume</button><button id="restart">Restart</button><button id="menuReturn">Change role</button><button class="about-trigger" data-open-about>What's This About?</button><form class="game-signup" data-signup="pause" aria-label="Sign up for game updates">
+  <label class="signup-heading" for="signup-pause-email">Get game updates</label>
+  <div class="signup-fields">
+    <input type="email" id="signup-pause-email" name="email" placeholder="Your email address" autocomplete="email" maxlength="254" required disabled>
+    <button type="submit" class="yellow" disabled>Sign up</button>
+  </div>
+  <div class="signup-trap" aria-hidden="true"><label>Leave blank<input type="text" name="company" tabindex="-1" autocomplete="off"></label></div>
+  <small class="signup-consent">By signing up, you agree to receive game updates by email.</small>
+  <p class="signup-status" role="status" aria-live="polite">Checking signup availability…</p>
+</form></div>
 <section id="picker" aria-label="Choose your role"><h1><img class="start-logo" src="./assets/logo.webp" alt="Walton Beaches Gone Wild"></h1><h2>Choose your role</h2><div id="roles">
 <button class="role" data-role="sheriff"><img src="./assets/pickup.webp" alt=""><span>Sheriff</span></button>
 <button class="role" data-role="code"><img src="./assets/code.webp" alt=""><span>Code Compliance</span></button>
 <button class="role" data-role="lifeguard"><img src="./assets/lifeguard.webp" alt=""><span>Lifeguard ATV</span></button>
 <button class="role" data-role="beachgoer"><img src="./assets/beachgoer.webp" alt=""><span>Beachgoer</span></button>
-</div><button class="about-trigger" data-open-about>What's This About?</button></section>
+</div><button class="about-trigger" data-open-about>What's This About?</button><form class="game-signup" data-signup="home" aria-label="Sign up for game updates">
+  <label class="signup-heading" for="signup-home-email">Get game updates</label>
+  <div class="signup-fields">
+    <input type="email" id="signup-home-email" name="email" placeholder="Your email address" autocomplete="email" maxlength="254" required disabled>
+    <button type="submit" class="yellow" disabled>Sign up</button>
+  </div>
+  <div class="signup-trap" aria-hidden="true"><label>Leave blank<input type="text" name="company" tabindex="-1" autocomplete="off"></label></div>
+  <small class="signup-consent">By signing up, you agree to receive game updates by email.</small>
+  <p class="signup-status" role="status" aria-live="polite">Checking signup availability…</p>
+</form></section>
 <dialog id="aboutDialog" aria-labelledby="aboutHeading">
   <div class="about-head"><div class="about-meta">Walton County • Proposed beach ordinance • Dec. 21, 2026</div><button class="about-close" type="button" aria-label="Close information" autofocus>×</button></div>
   <article class="about-main">
@@ -85,4 +126,4 @@ body.picking #musicToggle{top:4%;right:3%;background:#0a263ddf}
     <div class="about-sources"><h2>Read the actual proposal</h2><a href="https://walton.civicweb.net/document/548184/First%20Reading%20to%20Consider%20an%20Ordinance%20Amending.pdf?handle=E185F8B7310049F2851C6F00501473DE" target="_blank" rel="noopener noreferrer">County agenda packet: revised ordinance and side-by-side comparison (item 26-2029)</a><a href="https://walton.civicweb.net/document/548184/First%20Reading%20to%20Consider%20an%20Ordinance%20Amending.pdf?handle=E185F8B7310049F2851C6F00501473DE#page=33" target="_blank" rel="noopener noreferrer">Current rules vs. proposed changes</a><a href="https://walton.civicweb.net/document/549053/" target="_blank" rel="noopener noreferrer">December 21 Board of County Commissioners agenda</a></div>
     <p class="about-foot">Unofficial satire, not a Walton County publication or legal guidance. The game's traffic, collisions, characters and enforcement scenes are fictional exaggerations, not a depiction of authorized conduct.</p>
   </article>
-</dialog><script type="module" src="./about.js"></script><script type="module" src="./music.js"></script><script type="module" src="./game.js"></script></body></html>
+</dialog><script type="module" src="./about.js"></script><script type="module" src="./music.js"></script><script type="module" src="./signup.js"></script><script type="module" src="./game.js"></script></body></html>
