@@ -1,0 +1,6 @@
+name = "waltongonewild"
+compatibility_date = "2026-12-24"
+workers_dev = true
+
+[assets]
+directory = "./walton-beaches-gone-wild"
