@@ -1,3 +1,4 @@
+import {DIG_SITE} from './beach-hole.js';
 // Beach sound inspection and football catch. Character artwork is kept
 // camera-facing, while the football is world-space 3D.
 export function createExtraBeachScenes({T,group,add}){
@@ -5,7 +6,7 @@ export function createExtraBeachScenes({T,group,add}){
   decoration.name='Beach Easter egg scenes';
   group.add(decoration);
   const clamp=T.MathUtils.clamp,lerp=T.MathUtils.lerp;
-  let sound=null,catchGame=null;
+  let sound=null,catchGame=null,detector=null,diggers=null;
   function mesh(parent,geometry,material,x,y,z){
     const m=new T.Mesh(geometry,material);m.position.set(x,y,z);parent.add(m);return m;
   }
@@ -28,7 +29,7 @@ export function createExtraBeachScenes({T,group,add}){
       child.traverse(node=>{if(node.isMesh){node.geometry.dispose();node.material.dispose()}});
       decoration.remove(child);
     }
-    sound=catchGame=null;
+    sound=catchGame=detector=diggers=null;
   }
   function populate(){
     // Sound inspection sits on the dry sand, visible after the first
@@ -39,13 +40,45 @@ export function createExtraBeachScenes({T,group,add}){
     const son=add('football-son-catch',9.55,-50.5,1.52,{type:'football-player',radius:.34,footballRole:'son'});
     const ball=makeFootball();
     catchGame={dad,son,ball,clock:0};
-    update(0,0,[],1);
+    // Metal detecting, and a supervised sand-digging scene at the
+    // inland lip of the real recessed hole. Keep people off the wheel path.
+    detector=add('detector-0',11.65,-46.2,1.80,{type:'detector',radius:.43,searchStep:0});
+    diggers=add('digging-0',DIG_SITE.x+2.04,DIG_SITE.z+.08,1.24,{type:'diggers',radius:.90});
+    update(0,0,[],1,0);
   }
   function personStill(o,image){
     if(o.hit>0)return;
     o.x=o.homeX;o.z=o.homeZ;o.h=o.baseH;o.y=.018;o.flip=false;o.image=image;
   }
-  function update(dt,elapsed,threats,rightX){
+  function update(dt,elapsed,threats,rightX,rightZ=0){
+    if(detector&&detector.hit<=0){
+      const phase=elapsed*.27;
+      const tx=detector.homeX+2.15*Math.sin(phase),tz=detector.homeZ+1.15*Math.sin(phase*.55);
+      const dx=tx-detector.x,dz=tz-detector.z,dist=Math.hypot(dx,dz);
+      const step=Math.min(dist,dt*.78);
+      if(dist>.0001){detector.x+=dx/dist*step;detector.z+=dz/dist*step;}
+      detector.searchStep+=step*4.8;
+      detector.image='detector-'+[0,1,2,1][Math.floor(detector.searchStep)%4];
+      const horizontal=dx*rightX+dz*rightZ;
+      if(Math.abs(horizontal)>.012)detector.flip=horizontal<0;
+      detector.h=detector.baseH;detector.y=.018+Math.abs(Math.sin(detector.searchStep*Math.PI*.5))*.014;
+    }
+    if(diggers){
+      const t=threats.find(t=>Math.abs(t.x-diggers.x)<t.w+1.35&&Math.abs(t.z-diggers.z)<7.0);
+      if(t){
+        diggers.forceDodge=2.4;
+        diggers.dodgeX=clamp(Math.max(diggers.homeX+2.0,t.x+t.w+2.5),6.0,28.25);
+      }
+      diggers.forceDodge=Math.max(0,(diggers.forceDodge||0)-dt);
+      const target=diggers.forceDodge>0?diggers.dodgeX:diggers.homeX;
+      diggers.x+=clamp(target-diggers.x,-dt*2.2,dt*2.6);
+      diggers.z=diggers.homeZ;diggers.y=.018;diggers.flip=false;
+      if(diggers.forceDodge>0||Math.abs(diggers.x-diggers.homeX)>.12){
+        diggers.image='digging-stand';diggers.h=1.82;
+      }else{
+        diggers.image='digging-'+(Math.floor(elapsed*1.25)%2);diggers.h=diggers.baseH;
+      }
+    }
     if(sound)personStill(sound,'sound-inspection-'+[0,1,2,3,2,1][Math.floor(elapsed*1.6)%6]);
     if(!catchGame)return;
     const {dad,son,ball}=catchGame;
@@ -78,5 +111,5 @@ export function createExtraBeachScenes({T,group,add}){
     ball.position.set(lerp(sx,ex,t),lerp(sy,ey,t)+4*2.9*t*(1-t),lerp(thrower.z,receiver.z,t));
     ball.rotation.set(t*9,dir*.23,t*4.8*dir);
   }
-  return {populate,clear,update,get catchGame(){return catchGame},get sound(){return sound}};
+  return {populate,clear,update,get catchGame(){return catchGame},get sound(){return sound},get detector(){return detector},get diggers(){return diggers}};
 }

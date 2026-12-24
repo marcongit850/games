@@ -1,3 +1,4 @@
+import {DIG_SITE,suspensionState,stepRide} from './beach-hole.js';
 import {createExtraBeachScenes} from './beach-easter-scenes.js';
 import {attachRollingWheels} from './rolling-wheels.js';
 import {makeSleeper,makeRentalChair} from './beach-objects.js';
@@ -10,6 +11,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
   for(const n of ['measure-guests','measure-late-guests'])for(const angle of ['right','back','left'])names.push(n+'-'+angle);
   names.push('sound-inspection-0','sound-inspection-1','sound-inspection-2','sound-inspection-3','football-dad-throw','football-dad-catch','football-son-catch','football-son-throw');
   for(const role of ['sheriff','code','lifeguard'])for(const angle of ['front','rear'])names.push('quarter-'+angle+'-'+role);
+  names.push('detector-0','detector-1','detector-2','digging-0','digging-1','digging-stand','water-surfer');
   const cycles=['fishing-cast','fisher2-walk','family2','family3','family4','family','family-front','family-back','carry','builder-walk','builder-run','run','stumble1','stumble2','stumble3','swim1','swim2','fisher','fisher-front','fisher-back','seat1-walk','seat2-walk'];
   for(let i=1;i<=6;i++)cycles.push('walk'+i,'walk'+i+'-front','walk'+i+'-back');
   for(const c of cycles)for(let i=0;i<4;i++)names.push(c+'-'+i);
@@ -104,7 +106,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
       image=guestTexture(o);
     }
     let t=textures[image]||textures[o.kind];if(!t)return;
-    if(o.flip&&(cycles.some(c=>image.startsWith(c+'-'))||image.startsWith('flat-person')||image.startsWith('side-')||image.startsWith('quarter-')||image.startsWith('football-'))){
+    if(o.flip&&(cycles.some(c=>image.startsWith(c+'-'))||image.startsWith('flat-person')||image.startsWith('side-')||image.startsWith('quarter-')||image.startsWith('football-')||image.startsWith('detector-'))){
       if(!mirrors[image]){const m=t.clone();m.repeat.x=-1;m.offset.x=1;m.needsUpdate=true;mirrors[image]=m}
       t=mirrors[image];
     }
@@ -159,11 +161,11 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
   function dispose(o){if(o.oriented){group.remove(o.oriented);o.oriented.geometry.dispose();o.oriented.material.dispose()}if(o.model)group.remove(o.model);group.remove(o.sprite);o.mat.dispose();if(o.shadow){group.remove(o.shadow);o.shadow.geometry.dispose();o.shadow.material.dispose()}if(o.ground){group.remove(o.ground);o.ground.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose()}})}if(o.impactMark){group.remove(o.impactMark);o.impactMark.geometry.dispose();o.impactMark.material.dispose()}if(o.line){group.remove(o.line);o.line.geometry.dispose();o.line.material.dispose()}}
   function clear(){extras.clear();for(const o of [...units,...traffic,...castles])dispose(o);units.length=traffic.length=castles.length=0}
   function add(kind,x,z,h,opts={}){const o=obj(kind,x,z,h,opts);units.push(o);return o}
-  function castle(x,z){const o=obj('castle-intact',x,z,.62,{radius:.65,stage:0});castles.push(o);return o}
-  function family(x,z){add('npc-build',x,z,1.48,{kind:'npc-build',type:'build',radius:1.05});castle(x-.9,z+.45)}
+  function castle(x,z){if(Math.hypot(x-DIG_SITE.x,z-DIG_SITE.z)<2.3)z+=3.1;const o=obj('castle-intact',x,z,.62,{radius:.65,stage:0});castles.push(o);return o}
+  function family(x,z){if(Math.hypot(x-DIG_SITE.x,z-DIG_SITE.z)<4.2)x+=5.2;add('npc-build',x,z,1.48,{kind:'npc-build',type:'build',radius:1.05});castle(x-.9,z+.45)}
   function water(kind,x,z,h){
     const active=kind==='npc-swim';
-    return add(kind,x,z,h,{type:'swim',waterActivity:active?'stroke':kind==='water-raft'||kind==='water-ring'?'float':'wade',amplitudeX:active?rng(.5,2.6):rng(.1,.45),amplitudeZ:active?rng(2.4,6.2):rng(.2,.8),rate:rng(.08,.24),waterDirection:Math.random()<.5?-1:1});
+    return add(kind,x,z,h,{type:'swim',waterActivity:active?'stroke':kind==='water-raft'||kind==='water-ring'||kind==='water-surfer'?'float':'wade',amplitudeX:active?rng(.5,2.6):rng(.1,.45),amplitudeZ:active?rng(2.4,6.2):rng(.2,.8),rate:rng(.08,.24),waterDirection:Math.random()<.5?-1:1});
   }
   function sleeper(kind,x,z,angle,length=2.15){
     const sleepKey=kind+':'+x+':'+z;
@@ -200,6 +202,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     water('water-family',-2.2,-23,.91);
     water('water-couple',-2.7,-36,.88);
     water('water-ring',-7,-30,.78);
+    water('water-surfer',-7.8,-46.5,.83);
     add('prop-tent',14,-12,2.45,{type:'prop',radius:1.7});
     add('npc-seat2',12.3,-20,2.13,{type:'seat',radius:1.2});
     add('prop-chairs',10,-29,2.3,{type:'prop',radius:1.25});
@@ -268,7 +271,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     const laneX=patrolLane(dir),x=first?laneX:laneClamp(laneX+rng(-.12,.12)),speed=rng(5.6,7.1);
     // Some drivers notice a pedestrian early, some react too late, and others simply hold their lane.
     const n=passCount++;const react=n%3===0?0:n%3===1?rng(6.5,9):rng(1.2,2.3);
-    const o=obj(r.asset,x,z,r.height,{type:'vehicle',role,dir,v:speed,cruiseSpeed:speed,laneX,react,avoidX:null,width:r.width,length:r.halfL*2,halfW:r.halfW,halfL:r.halfL,playerContact:false,lateralSpeed:0,noseYaw:dir===1?0:Math.PI,viewSector:null});
+    const o=obj(r.asset,x,z,r.height,{type:'vehicle',role,dir,v:speed,cruiseSpeed:speed,laneX,react,avoidX:null,width:r.width,length:r.halfL*2,halfW:r.halfW,halfL:r.halfL,playerContact:false,lateralSpeed:0,noseYaw:dir===1?0:Math.PI,viewSector:null,ride:suspensionState()});
     traffic.push(o);return true;
   }
   function reset(role,p,continueLap=false){viewRole=role;viewCamera=null;if(!continueLap)flattenedSleepers.clear();populate();shuffle();spawnTimer=6.6;elapsed=0;nextDirection=1;passCount=0;if(role==='beachgoer'){spawn(p,-1,21,true);spawn(p,1,30);nextDirection=-1;spawnTimer=4.2}}
@@ -306,7 +309,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     if(units.some(o=>!o.hidden&&!o.broken&&o.type!=='swim'&&near(o,x,z,yaw,w,l)))return true;
     return includeVehicles&&traffic.some(o=>near(o,x,z,yaw,w+o.halfW,l+o.halfL));
   }
-  function trafficBlocked(x,z,yaw,w,l){return units.some(o=>(o.type==='family'||o.type==='build')&&near(o,x,z,yaw,w,l))}
+  function trafficBlocked(x,z,yaw,w,l){return units.some(o=>(o.type==='family'||o.type==='build'||o.type==='diggers')&&near(o,x,z,yaw,w,l))}
   function seatGear(o){
     if(o.type!=='seat')return;
     const single=o.kind==='npc-seat1';
@@ -344,6 +347,10 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
         continue;
       }
       if(o.hidden||o.type==='swim'||o.type==='prop'||!near(o,x,z,yaw,r.halfW,r.halfL))continue;
+      if(o.type==='diggers'){
+        o.dodgeX=clamp(Math.max(o.homeX+2.0,x+r.halfW+2.5),6.0,28.25);
+        o.x=o.dodgeX;o.forceDodge=2.6;continue;
+      }
       if(o.type==='football-player'){
         const side=o.x<x?-1:1;
         o.dodgeX=clamp(x+side*(r.halfW+1.0),-.85,28.3);
@@ -392,7 +399,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     if(role!=='beachgoer'&&state==='play'&&Math.abs(v)>.45)threats.push({source:'driver',x:p.x,z:p.z,yaw,v:Math.abs(v),w:roles[role].halfW});
     const viewX=camera.position.x-p.x,viewZ=camera.position.z-p.z,viewLen=Math.hypot(viewX,viewZ)||1;
     const rightX=viewZ/viewLen,rightZ=-viewX/viewLen;
-    extras.update(dt,elapsed,threats,rightX);
+    extras.update(dt,elapsed,threats,rightX,rightZ);
     // Four-direction sprite selection with a deadband: never show a front-facing
     // pose for somebody walking away from the camera, and don't flicker at angle boundaries.
     function face(o,dx,dz){
@@ -449,7 +456,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
         o.z=T.MathUtils.lerp(o.hitFromZ,o.hitToZ,fall);
         face(o,o.hitToX-o.hitFromX,o.hitToZ-o.hitFromZ);
         o.h=o.baseH;o.width=undefined;o.y=.018;
-        const inspection=o.type==='activity',guard=o.type==='security',measuring=o.type==='measure-officer'||o.type==='measure-guests',staticPerson=inspection||guard||measuring||o.type==='extra-scene-person',a=adult(o),same=staticPerson?o.kind:gait(o,1);
+        const inspection=o.type==='activity',guard=o.type==='security',measuring=o.type==='measure-officer'||o.type==='measure-guests',staticPerson=inspection||guard||measuring||o.type==='extra-scene-person'||o.type==='detector',a=adult(o),same=staticPerson?o.kind:gait(o,1);
         if(!recover){
           // A real horizontal plane, not a squashed upright billboard. Every adult
           // has a clearly visible ground footprint, even if new art lacks a prone pose.
@@ -482,7 +489,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
       }
       if(o.ground)o.ground.visible=false;if(o.impactMark)o.impactMark.visible=false;
       o.mat.rotation=0;o.sprite.center.set(.5,0);
-      if(o.type==='extra-scene-person'||o.type==='football-player'){display(o);continue}
+      if(o.type==='extra-scene-person'||o.type==='football-player'||o.type==='detector'||o.type==='diggers'){display(o);continue}
       if(o.type==='measure-officer'){measureScene(o,waterTime);display(o);continue}
       if(o.type==='measure-guests'){o.x=o.homeX;o.z=o.homeZ;o.h=o.baseH;o.image=o.kind;o.flip=false;display(o);continue}
       if(o.type==='security'){o.x=o.homeX;o.z=o.homeZ;o.h=o.baseH;display(o);continue}
@@ -506,6 +513,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
         o.x=clamp(o.homeX+Math.sin(elapsed*o.rate+o.phase)*o.amplitudeX,-13.5,-1.15);
         o.z=clamp(o.homeZ+Math.sin(elapsed*o.rate*o.waterDirection+o.phase+1.8)*o.amplitudeZ,-148,63);
         o.y=.025+Math.sin(elapsed*1.9+o.phase)*.06;
+        if(o.kind==='water-surfer'){o.y=.045+Math.sin(elapsed*1.8+o.phase)*.045;o.mat.rotation=.045*Math.sin(elapsed*1.4+o.phase);}
         if(stroke){o.step+=dt*4.1;face(o,o.x-oldX,o.z-oldZ);o.flip=o.sideFlip;o.image=frame(o.swimType,o.step,o.kind)}
         else{o.image=o.kind;o.flip=false}
         o.h=o.baseH;display(o);continue;
@@ -625,7 +633,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
           desired=Math.min(desired,safe);
         }
         for(const q of units){
-          if(q.type!=='family'&&q.type!=='build')continue;
+          if(q.type!=='family'&&q.type!=='build'&&q.type!=='diggers')continue;
           const gap=(o.z-q.z)*o.dir-o.halfL-q.radius;
           if(gap>0&&gap<4.5&&Math.abs(q.x-o.x)<o.halfW+q.radius+.15)desired=Math.min(desired,gap*1.45);
         }
@@ -707,6 +715,8 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
         // narrow head-on billboard and a full vehicle-length billboard.
         const width=Math.hypot(r.width*Math.cos(angle),r.halfL*2*Math.sin(angle));
         o.width=tick>0?T.MathUtils.lerp(o.width??width,width,1-Math.exp(-tick*10)):o.width??width;
+        stepRide(o.ride,o.x,o.z,heading,r,tick);
+        o.y=.018+o.ride.heave;o.mat.rotation=-dot*o.ride.roll+screenHeading*o.ride.pitch;
         o.h=r.height;display(o,key);
       }
     }else if(Math.abs(v)>.5&&dt>0)crush(p.x,p.z,yaw,roles[role],true);

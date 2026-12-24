@@ -1,4 +1,5 @@
 import * as T from './three.module.min.js';
+import {DIG_SITE,holeCutGLSL,createDigHole,holeDepthAt,suspensionState,resetRide,stepRide} from './beach-hole.js';
 import {attachRollingWheels} from './rolling-wheels.js';
 import {createBeachLife} from './beach-life.js';
 import {addBeachSigns,addBeachWalkovers,addWelcomeSign,addOneWaltonSign,createSignImpact} from './beach-signs.js';
@@ -36,7 +37,9 @@ vec3 photo=texture2D(skyMap,skyUV).rgb;
 col=mix(col,photo,skyReady);
 col=mix(col,vec3(.72,.86,.92),1.-smoothstep(-.015,.05,d.y));`)
 let beach=surface(new T.PlaneGeometry(520,650,104,130),`
-vec2 p=w.xz;float dist=length(w-cameraPosition);float x=p.x;
+vec2 p=w.xz;
+${holeCutGLSL}
+float dist=length(w-cameraPosition);float x=p.x;
 float grain=hash(floor(p*300.));float broad=fb(p*.36),sand=fb(p*1.45);
 vec2 uv=fract(p*.44);vec2 uv2=fract(mat2(.82,-.57,.57,.82)*p*.23);
 vec2 dryUV=vec2(.007,.507)+uv*.486;vec2 wetUV=vec2(.507,.507)+uv*.486;
@@ -79,6 +82,7 @@ float aa=smoothstep(.1,6.,-w.x);
 w.y+=aa*(.09*sin(w.x*1.55+t*1.68+sin(w.z*.085)*.75)+.045*sin(w.z*.6+w.x*2.5+t*2.1));
 gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}
 `);beach.rotation.x=-pi/2;
+S.add(createDigHole(T,atlas,texReady));
 let cube=new T.BoxGeometry(),round=new T.CylinderGeometry(1,1,1,24),mats={};
 function part(g,color,x,y,z,a,b,c,geo=cube){let m=new T.Mesh(geo,mats[color]??=new T.MeshStandardMaterial({color,roughness:.62}));m.position.set(x,y,z);m.scale.set(a,b,c);g.add(m);return m}
 function box(...args){return part(truck,...args)}
@@ -116,7 +120,7 @@ const roles={
 let role='sheriff',roleTextures={};
 const photoVehicle=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({transparent:true,alphaTest:.025,depthWrite:true,toneMapped:false,side:T.DoubleSide}));
 truck.add(photoVehicle);photoVehicle.visible=false;
-const photoWheelFx=attachRollingWheels(T,photoVehicle.material);let playerWheelPhase=0;
+const photoWheelFx=attachRollingWheels(T,photoVehicle.material);let playerWheelPhase=0;const ride=suspensionState();
 for(const [id,r] of Object.entries(roles))loadTexture('./assets/'+r.asset+'.webp',tex=>{roleTextures[id]=tex;if(id===role)applyRole()});
 const shadowCanvas=document.createElement('canvas');shadowCanvas.width=128;shadowCanvas.height=128;
 const shctx=shadowCanvas.getContext('2d'),grad=shctx.createRadialGradient(64,64,6,64,64,64);
@@ -184,7 +188,7 @@ const life=createBeachLife({T,S,roles,shadow:shTex,notice,bark:playDogBark});
 const signImpact=createSignImpact(T,[...privateSigns.children,welcomeSign,oneWaltonSign],notice);
 $('cruise').onclick=()=>{if(state!=='paused'&&state!=='pick'&&playerDown<=0)cruise=!cruise};
 function reset(){
-  playerWheelPhase=0;photoWheelFx.setPhase(0);
+  playerWheelPhase=0;photoWheelFx.setPhase(0);resetRide(ride);
   cruise=false;playerDown=playerImmune=0;respawnPoint=null;resumeAuto=false;truck.position.set(role==='beachgoer'?3.55:3.1,0,0);yaw=cameraYaw=v=idx=marks.count=walkCycle=0;
   lastX=truck.position.x;lastZ=0;keys={};state='ready';$('end').hidden=true;$('tip').hidden=false;$('notice').hidden=true;
   const walking=role==='beachgoer';
@@ -239,7 +243,7 @@ function loop(now){
     // never traps the player; moving vehicles retain their impact interactions.
     if(!walking&&Math.abs(v)>.5&&!wrapped){life.playerContact(nx,nz,yaw,r,v);signImpact.contact(nx,nz,yaw,r,v)}
     p.x=nx;p.z=nz;
-    if(wrapped){lastX=p.x;lastZ=p.z;idx=marks.count=0;life.reset(role,p,true);signImpact.reset();}
+    if(wrapped){resetRide(ride);lastX=p.x;lastZ=p.z;idx=marks.count=0;life.reset(role,p,true);signImpact.reset();}
     const sideHit=Math.abs(nextX-nx)>.008;
     // Waterline and dune toe are sliding edges. Keep forward momentum and
     // steering so getting onto the sand again never requires reversing.
@@ -251,17 +255,20 @@ function loop(now){
     if(!walking){playerWheelPhase+=v*dt/(role==='lifeguard'?.32:.43);photoWheelFx.setPhase(playerWheelPhase);}
     if(walking){walkCycle+=Math.abs(v)*dt*4.2;photoVehicle.position.y=r.height*.5+Math.abs(Math.sin(walkCycle*Math.PI/2))*.023}
     if(!walking&&Math.hypot(lastX-p.x,lastZ-p.z)>.22){lastX=p.x;lastZ=p.z;for(let k of [-1,1]){
-      dummy.position.set(p.x+k*r.halfW*.84*Math.cos(yaw)-r.halfL*.67*Math.sin(yaw),.009,p.z+r.halfL*.67*Math.cos(yaw)+k*r.halfW*.84*Math.sin(yaw));dummy.rotation.set(0,-yaw,0);dummy.scale.set(walking?.2:r.halfW*.35,1,Math.max(.24,Math.abs(v)*dt*1.15));dummy.updateMatrix();marks.setMatrixAt(idx++%1200,dummy.matrix)}
+      dummy.position.set(p.x+k*r.halfW*.84*Math.cos(yaw)-r.halfL*.67*Math.sin(yaw),.009,p.z+r.halfL*.67*Math.cos(yaw)+k*r.halfW*.84*Math.sin(yaw));if(holeDepthAt(dummy.position.x,dummy.position.z)>.02)continue;dummy.rotation.set(0,-yaw,0);dummy.scale.set(walking?.2:r.halfW*.35,1,Math.max(.24,Math.abs(v)*dt*1.15));dummy.updateMatrix();marks.setMatrixAt(idx++%1200,dummy.matrix)}
       marks.count=Math.min(idx,1200);marks.instanceMatrix.needsUpdate=true;
     }
   }
+  // Simulated suspension remains frozen when paused and returns to
+  // level sand naturally once the last wheel climbs out of the hole.
+  if(!walking&&state==='play')stepRide(ride,p.x,p.z,yaw,r,dt);
   truck.rotation.y=-yaw;truck.rotation.z=0;
   cameraYaw+=(yaw-cameraYaw)*(1-Math.exp(-dt*6));
   const cx=Math.sin(cameraYaw),cz=Math.cos(cameraYaw),dist=r.cam*(C.aspect<.9?1.13:1);
-  C.position.set(p.x-cx*dist,r.camY,p.z+cz*dist);
+  C.position.set(p.x-cx*dist,r.camY+(walking?0:ride.heave*.46),p.z+cz*dist);
   const off=C.aspect<.9?.35:walking?.50:1.05;
   const look=walking?4.0:7;
-  C.lookAt(p.x+cx*look+cz*off,walking?.96:.90,p.z-cz*look+cx*off);
+  C.lookAt(p.x+cx*look+cz*off,walking?.96:.90+ride.heave*.22,p.z-cz*look+cx*off);
   sky.position.copy(C.position);
   life.update(dt,{player:p,role,yaw,v,state,camera:C,waterTime:clock.value,playerVulnerable:walking&&playerDown<=0&&playerImmune<=0,onPlayerHit:playerHit});
   photoVehicle.rotation.set(walking?0:-.06,0,0);photoVehicle.material.opacity=1;
@@ -279,7 +286,13 @@ function loop(now){
       if(tex)photoVehicle.scale.set(tex===roleTextures.beachgoer?r.width:r.height*tex.image.width/tex.image.height,r.height,1);
       if(playerImmune>0)photoVehicle.material.opacity=.75+.25*Math.cos(playerImmune*9)**2;
     }
-  }else shade.visible=true;
+  }else{
+    shade.visible=true;
+    photoVehicle.position.set(0,r.height*.5+ride.heave,r.halfL*.41);
+    photoVehicle.rotation.set(-.06+ride.pitch,0,ride.roll);
+    // The rear photographic vehicle remains grounded, with a pronounced
+    // suspension lean/rock instead of the entire truck teleporting.
+  }
   if(noticeTimer>0){noticeTimer-=dt;if(noticeTimer<=0)$('notice').hidden=true}
   $('speed').textContent=Math.round(Math.abs(v)*2.237);$('cruise').classList.toggle('on',cruise);
   for(let b of document.querySelectorAll('[data-k]'))b.classList.toggle('on',!!keys[b.dataset.k]);
