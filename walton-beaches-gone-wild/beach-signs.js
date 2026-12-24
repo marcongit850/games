@@ -1,4 +1,4 @@
-// Small in-world signs at the dry-sand/dune boundary. Decorative, not colliders.
+// Small in-world signs at the dry-sand/dune boundary and the rental-chair area.
 export function addBeachSigns(T, scene){
   const group=new T.Group();
   group.name='Dune-side beach signs';
@@ -48,7 +48,7 @@ export function addBeachSigns(T, scene){
   ];
   for(const [x,z,kind,angle,width,top] of locations){
     const sign=new T.Group();sign.position.set(x,0,z);sign.rotation.y=-Math.PI/2+angle;
-    sign.name=kind===1?'NO TRESPASSING':'PRIVATE BEACH';
+    sign.name=kind===1?'NO TRESPASSING':'PRIVATE BEACH';sign.userData.collisionWidth=width;
     const height=width*420/768;
     const post=new T.Mesh(new T.BoxGeometry(.087,top-.09,.09),postMat);
     post.position.set(0,(top-.09)/2,0);sign.add(post);
@@ -137,7 +137,7 @@ export function addWelcomeSign(T,scene){
   const faceMat=new T.MeshBasicMaterial({map:tex,toneMapped:false});
   const wood=new T.MeshStandardMaterial({color:0xa79579,roughness:.94});
   const trim=new T.MeshStandardMaterial({color:0x214c52,roughness:.86});
-  const w=3.7,h=w*560/1200,top=2.78,y=top-h/2;
+  const w=3.7,h=w*560/1200,top=2.78,y=top-h/2;group.userData.collisionWidth=w;
   for(const x of [-w*.38,w*.38]){
     // Posts terminate behind the panel, fully recessed between the two sign faces.
     const postHeight=top-.07;
@@ -154,4 +154,31 @@ export function addWelcomeSign(T,scene){
     group.add(panel);
   }
   scene.add(group);return group;
+}
+
+
+// Standalone signs have physical contact footprints but never stop the vehicles.
+export function createSignImpact(T,signs,notice){
+  const up=new T.Vector3(0,1,0);
+  const states=signs.map(sign=>({sign,rotation:sign.quaternion.clone(),position:sign.position.clone(),yaw:sign.rotation.y,width:sign.userData.collisionWidth||1.3,fallen:false}));
+  function reset(){
+    for(const o of states){o.fallen=false;o.sign.position.copy(o.position);o.sign.quaternion.copy(o.rotation)}
+  }
+  function contact(x,z,yaw,r,v){
+    const c=Math.cos(yaw),s=Math.sin(yaw),travel=new T.Vector3(s*Math.sign(v),0,-c*Math.sign(v));
+    for(const o of states){
+      if(o.fallen)continue;
+      const dx=o.position.x-x,dz=o.position.z-z;
+      const ux=Math.cos(o.yaw),uz=-Math.sin(o.yaw),half=o.width/2;
+      const w=Math.abs(ux*c+uz*s)*half+.14, l=Math.abs(ux*s-uz*c)*half+.14;
+      if(Math.abs(dx*c+dz*s)>r.halfW+w ||Math.abs(dx*s-dz*c)>r.halfL+l)continue;
+      o.fallen=true;
+      const axis=new T.Vector3().crossVectors(up,travel).normalize();
+      const tilt=new T.Quaternion().setFromAxisAngle(axis,Math.PI/2-.025);
+      o.sign.quaternion.copy(tilt).multiply(o.rotation);
+      o.sign.position.y=.13;
+      notice(o.sign.name.startsWith('Welcome')?'Welcome sign knocked over!':o.sign.name==='PRIVATE BEACH'?'Private beach sign knocked over!':'Beach sign knocked over!');
+    }
+  }
+  return {contact,reset};
 }

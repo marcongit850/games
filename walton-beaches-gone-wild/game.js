@@ -1,6 +1,6 @@
 import * as T from './three.module.min.js';
 import {createBeachLife} from './beach-life.js';
-import {addBeachSigns,addBeachWalkovers,addWelcomeSign} from './beach-signs.js';
+import {addBeachSigns,addBeachWalkovers,addWelcomeSign,createSignImpact} from './beach-signs.js';
 const $=id=>document.getElementById(id),R=new T.WebGLRenderer({antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(58,1,.08,450);
 document.body.append(R.domElement);
 let renderScale=Math.min(devicePixelRatio,1.25);
@@ -155,9 +155,9 @@ stalkGeo.setAttribute('position',new T.Float32BufferAttribute([-.019,0,0,.018,0,
 let grass=new T.InstancedMesh(stalkGeo,new T.MeshStandardMaterial({color:0xffffff,side:T.DoubleSide,roughness:1}),4200),dummy=new T.Object3D();
 let ct=0;for(let c=0;c<300;c++){const gx=29+rand()*8,gz=115-rand()*365;for(let j=0;j<14;j++){dummy.position.set(gx+(rand()-.5)*1.15,.06,gz+(rand()-.5)*1.15);dummy.rotation.set((rand()-.5)*.45,rand()*pi*2,(rand()-.5)*.6);dummy.scale.set(.55+rand()*.5,.5+rand()*1.25,.9);dummy.updateMatrix();grass.setMatrixAt(ct,dummy.matrix);grass.setColorAt(ct,new T.Color().setHSL(.105+rand()*.075,.2+rand()*.18,.32+rand()*.32));ct++;}}
 S.add(grass);
-addBeachSigns(T,S);
+const privateSigns=addBeachSigns(T,S);
 addBeachWalkovers(T,S);
-addWelcomeSign(T,S);
+const welcomeSign=addWelcomeSign(T,S);
 
 const tc=document.createElement('canvas');tc.width=64;tc.height=64;let tctx=tc.getContext('2d');
 let tg=tctx.createLinearGradient(0,0,64,0);tg.addColorStop(0,'rgba(100,76,53,0)');tg.addColorStop(.2,'rgba(100,76,53,.48)');tg.addColorStop(.8,'rgba(100,76,53,.48)');tg.addColorStop(1,'rgba(100,76,53,0)');tctx.fillStyle=tg;tctx.fillRect(0,0,64,64);
@@ -177,6 +177,7 @@ function playerHit(car,safe){
 const dogBark=new Audio('./assets/dog-bark.mp3');dogBark.preload='auto';dogBark.volume=.55;
 function playDogBark(){if(!dogBark.paused)return;dogBark.currentTime=0;dogBark.play().catch(()=>{});}
 const life=createBeachLife({T,S,roles,shadow:shTex,notice,bark:playDogBark});
+const signImpact=createSignImpact(T,[...privateSigns.children,welcomeSign],notice);
 $('cruise').onclick=()=>{if(state!=='paused'&&state!=='pick'&&playerDown<=0)cruise=!cruise};
 function reset(){
   cruise=false;playerDown=playerImmune=0;respawnPoint=null;resumeAuto=false;truck.position.set(role==='beachgoer'?3.55:3.1,0,0);yaw=cameraYaw=v=idx=marks.count=walkCycle=0;
@@ -187,7 +188,7 @@ function reset(){
   $('tip').lastElementChild.textContent=walking?'SPACE TO AUTO WALK • ARROWS OR WASD':'SPACE TO AUTO DRIVE • ARROWS OR WASD';
   document.querySelector('[data-k=up]').setAttribute('aria-label',walking?'Walk forward':'Accelerate');
   document.querySelector('[data-k=down]').setAttribute('aria-label',walking?'Walk backward':'Brake and reverse');
-  applyRole();life.reset(role,truck.position);
+  applyRole();life.reset(role,truck.position);signImpact.reset();
 }
 function menu(){cruise=false;keys={};state='pick';$('picker').hidden=false;document.body.classList.add('picking');$('end').hidden=true}
 for(const button of document.querySelectorAll('[data-role]'))button.onclick=()=>{role=button.dataset.role;reset();$('picker').hidden=true;document.body.classList.remove('picking')};
@@ -231,9 +232,9 @@ function loop(now){
     else if(nz>SOUTH_END-longExtent){nz=NORTH_END+longExtent+.4;wrapped=true}
     // This is a free-roam game. Walking past people, gear and sandcastles
     // never traps the player; moving vehicles retain their impact interactions.
-    if(!walking&&Math.abs(v)>.5&&!wrapped)life.playerContact(nx,nz,yaw,r,v);
+    if(!walking&&Math.abs(v)>.5&&!wrapped){life.playerContact(nx,nz,yaw,r,v);signImpact.contact(nx,nz,yaw,r,v)}
     p.x=nx;p.z=nz;
-    if(wrapped){lastX=p.x;lastZ=p.z;idx=marks.count=0;life.reset(role,p);}
+    if(wrapped){lastX=p.x;lastZ=p.z;idx=marks.count=0;life.reset(role,p);signImpact.reset();}
     const sideHit=Math.abs(nextX-nx)>.008;
     // Waterline and dune toe are sliding edges. Keep forward momentum and
     // steering so getting onto the sand again never requires reversing.

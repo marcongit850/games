@@ -1,3 +1,4 @@
+import {sculptSleeper,makeRentalChair} from './beach-objects.js';
 // Original image-based beach scene, with independent crowd and traffic simulations.
 export function createBeachLife({T,S,roles,shadow,notice,bark}){
   const rng=(a,b)=>a+Math.random()*(b-a),clamp=T.MathUtils.clamp;
@@ -9,6 +10,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
   for(const n of names)loader.load('./assets/'+n+'.webp',map=>{map.colorSpace=T.SRGBColorSpace;textures[n]=map});
   const units=[],traffic=[],castles=[];
   const group=new T.Group();S.add(group);
+  const chairPrototype=makeRentalChair(T);
   function obj(kind,x,z,h,opts={}){
     let mat=new T.SpriteMaterial({transparent:true,alphaTest:.035,depthWrite:true,toneMapped:false,color:0xffffff});
     let sprite=new T.Sprite(mat);sprite.center.set(.5,0);group.add(sprite);sprite.visible=false;
@@ -20,18 +22,24 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     return o;
   }
   function display(o,image=o.image){
-    if(o.hidden){o.sprite.visible=false;if(o.shadow)o.shadow.visible=false;if(o.ground)o.ground.visible=false;return}
+    if(o.hidden){o.sprite.visible=false;if(o.shadow)o.shadow.visible=false;if(o.ground)o.ground.visible=false;if(o.model)o.model.visible=false;return}
     if(o.type==='sleeper'){
       const tex=textures[o.kind];if(!tex)return;
       if(!o.ground){
-        o.ground=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:tex,transparent:true,alphaTest:.05,depthWrite:true,toneMapped:false,side:T.DoubleSide}));
+        o.ground=sculptSleeper(T,tex,o.kind,o.blanketLength);
         group.add(o.ground);
       }
-      const ratio=tex.image.width/tex.image.height;
-      o.ground.scale.set(o.blanketLength*ratio,o.blanketLength,1);
       o.ground.rotation.set(-Math.PI/2,0,o.blanketAngle);
       o.ground.position.set(o.x,.035,o.z);
       o.ground.visible=true;o.sprite.visible=false;if(o.shadow)o.shadow.visible=false;
+      return;
+    }
+    if(o.ghostChair){
+      if(!o.model){o.model=chairPrototype.clone(true);group.add(o.model)}
+      o.model.visible=true;o.sprite.visible=false;
+      o.model.rotation.set(o.broken?-Math.PI/2+.04:0,-Math.PI/2,0,'YXZ');
+      o.model.position.set(o.x,o.broken?.65:0,o.z);
+      if(o.shadow){o.shadow.visible=true;o.shadow.position.set(o.x,.014,o.z);o.shadow.scale.set(1.1,.86,1)}
       return;
     }
     if(o.shadow)o.shadow.visible=true;
@@ -47,7 +55,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     o.sprite.position.set(o.x,o.y??.018,o.z);
     if(o.shadow){o.shadow.position.set(o.x+.13,.014,o.z+.05);o.shadow.scale.set((o.width||o.h*ratio)*.9,o.type==='vehicle'?o.length*1.1:Math.max(.6,o.h*.5),1)}
   }
-  function dispose(o){group.remove(o.sprite);o.mat.dispose();if(o.shadow){group.remove(o.shadow);o.shadow.geometry.dispose();o.shadow.material.dispose()}if(o.ground){group.remove(o.ground);o.ground.geometry.dispose();o.ground.material.dispose()}if(o.impactMark){group.remove(o.impactMark);o.impactMark.geometry.dispose();o.impactMark.material.dispose()}if(o.line){group.remove(o.line);o.line.geometry.dispose();o.line.material.dispose()}}
+  function dispose(o){if(o.model)group.remove(o.model);group.remove(o.sprite);o.mat.dispose();if(o.shadow){group.remove(o.shadow);o.shadow.geometry.dispose();o.shadow.material.dispose()}if(o.ground){group.remove(o.ground);o.ground.geometry.dispose();o.ground.material.dispose()}if(o.impactMark){group.remove(o.impactMark);o.impactMark.geometry.dispose();o.impactMark.material.dispose()}if(o.line){group.remove(o.line);o.line.geometry.dispose();o.line.material.dispose()}}
   function clear(){for(const o of [...units,...traffic,...castles])dispose(o);units.length=traffic.length=castles.length=0}
   function add(kind,x,z,h,opts={}){const o=obj(kind,x,z,h,opts);units.push(o);return o}
   function castle(x,z){const o=obj('castle-intact',x,z,.62,{radius:.65,stage:0});castles.push(o);return o}
@@ -109,9 +117,9 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
       add(Math.random()<.5?'npc-seat1':'npc-seat2',rng(10,25),j(),2.1,{type:'seat',radius:1.25});
       if(Math.random()<.7)castle(rng(2.8,6.5),j());
     }
-    // Reserved, empty rental setup: exactly ten blue chairs 20 feet landward
-    // of the waterline. Keep the furniture row unoccupied and evenly spaced.
-    for(let i=0;i<10;i++)add('ghost-chair',6.1,-119-i*2.65,1.03,{type:'prop',radius:.56,width:1.02,ghostChair:true});
+    // Twenty empty chairs, two rows of ten, facing the Gulf. The first
+    // row is 20 feet from the waterline; the second is directly behind it.
+    for(const x of [6.1,8.8])for(let i=0;i<10;i++)add('ghost-chair',x,-119-i*2.65,1.03,{type:'prop',radius:.60,width:1.02,ghostChair:true});
     add('private-security',9.15,-114.4,1.88,{type:'security',radius:.44});
   }
   let queue=[],spawnTimer=0,elapsed=0,nextDirection=1,passCount=0;
@@ -176,7 +184,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     crushGear(x,z,yaw,r,true);
     // Non-graphic contact reactions for standalone adult characters.
     for(const o of units){
-      if(o.type==='swim'||o.type==='prop'||o.type==='sleeper'||o.type==='security'||!near(o,x,z,yaw,r.halfW,r.halfL))continue;
+      if(o.type==='swim'||o.type==='prop'||o.type==='sleeper'||!near(o,x,z,yaw,r.halfW,r.halfL))continue;
       const side=(o.x-x)*Math.cos(yaw)+(o.z-z)*Math.sin(yaw);
       const sign=side<-.1?-1:1;
       const move=r.halfW+o.radius+.8;
@@ -191,7 +199,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
       // Set the prone footprint just beside the vehicle rather than leaving it obscured beneath it.
       o.hitToX=outX;o.hitToZ=outZ;o.hitYaw=yaw;o.panic=5.5;
       o.escapeX=clamp(x+(x>21?-1:1)*7,.8,28.2);o.escapeZ=outZ;
-      notice(o.type==='activity'?'Leash inspection interrupted!':'Beachgoer knocked down!');
+      notice(o.type==='activity'?'Leash inspection interrupted!':o.type==='security'?'Security guard knocked down!':'Beachgoer knocked down!');
     }
   }
   function crush(x,z,yaw,r,byPlayer){
@@ -255,11 +263,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
       // switching to a mismatched still image.
       if(dt<=0){if(!o.ground?.visible)display(o);continue}
       o.immune=Math.max(0,o.immune-dt);
-      if(o.type==='sleeper'||o.type==='security'){display(o);continue}
-      if(o.ghostChair){
-        o.image=o.broken||camera.position.x<=o.x?'ghost-chair':'ghost-chair-back';
-        display(o);continue;
-      }
+      if(o.type==='sleeper'||o.ghostChair){display(o);continue}
       const mobile=['walk','family','build','fish','seat'].includes(o.type);
       if(o.line)o.line.visible=false;
       if(o.hit>0){
@@ -269,7 +273,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
         o.z=T.MathUtils.lerp(o.hitFromZ,o.hitToZ,fall);
         face(o,o.hitToX-o.hitFromX,o.hitToZ-o.hitFromZ);
         o.h=o.baseH;o.width=undefined;o.y=.018;
-        const inspection=o.type==='activity',a=adult(o),same=inspection?o.kind:gait(o,1);
+        const inspection=o.type==='activity',guard=o.type==='security',staticPerson=inspection||guard,a=adult(o),same=staticPerson?o.kind:gait(o,1);
         if(!recover){
           // A real horizontal plane, not a squashed upright billboard. Every adult
           // has a clearly visible ground footprint, even if new art lacks a prone pose.
@@ -286,22 +290,23 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
             o.ground.scale.set(inspection?3.0:prone?2.0:1.87*ratio,inspection?3.0/ratio:prone?2.0/ratio:1.87,1);
             o.ground.visible=true;o.sprite.visible=false;if(o.shadow)o.shadow.visible=false;
             // A brief, small, stylized adult-only mark. No wounds or gore.
-            if(!inspection&&!o.impactMark){
+            if(!staticPerson&&!o.impactMark){
               o.impactMark=new T.Mesh(new T.CircleGeometry(1,24),new T.MeshBasicMaterial({color:0x9c3737,transparent:true,opacity:.24,depthWrite:false}));
               o.impactMark.rotation.x=-Math.PI/2;group.add(o.impactMark);
             }
-            if(!inspection){o.impactMark.position.set(o.x+.22,.028,o.z+.14);o.impactMark.scale.set(.30,.19,1);
+            if(!staticPerson){o.impactMark.position.set(o.x+.22,.028,o.z+.14);o.impactMark.scale.set(.30,.19,1);
             o.impactMark.material.opacity=.22*Math.max(0,1-age/2.9);o.impactMark.visible=age<2.9;}
           }
         }else{
           if(o.ground)o.ground.visible=false;if(o.impactMark)o.impactMark.visible=false;
-          o.image=inspection?o.kind:a>=1&&a<=3?frame('stumble'+a,3,o.kind):same;
+          o.image=staticPerson?o.kind:a>=1&&a<=3?frame('stumble'+a,3,o.kind):same;
           o.h=o.baseH*(.45+.55*(1-o.hit/.34));display(o);
         }
         continue;
       }
       if(o.ground)o.ground.visible=false;if(o.impactMark)o.impactMark.visible=false;
       o.mat.rotation=0;o.sprite.center.set(.5,0);
+      if(o.type==='security'){o.x=o.homeX;o.z=o.homeZ;o.h=o.baseH;display(o);continue}
       if(o.type==='activity'){
         if(state==='play'){
           const close=Math.hypot(o.x-p.x,o.z-p.z)<8.5||traffic.some(q=>Math.hypot(o.x-q.x,o.z-q.z)<6.5);
