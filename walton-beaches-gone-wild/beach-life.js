@@ -310,16 +310,21 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
   }
   function playerContact(x,z,yaw,r,v){
     crushGear(x,z,yaw,r,true);
-    // Non-graphic contact reactions for standalone adult characters.
+    contactPeople(x,z,yaw,r,true);
+  }
+  function contactPeople(x,z,yaw,r,byPlayer){
+    // Use the same adult-only, non-graphic knockdown on a vehicle's actual
+    // footprint in both driver and walking modes. Traffic does not award
+    // player notices or add impact marks, and families and football players evade.
     for(const o of units){
       if(o.type==='sleeper'){
         if(!o.hidden&&!o.flattened&&nearSleeper(o,x,z,yaw,r)){
           o.flattened=true;flattenedSleepers.add(o.sleepKey);display(o);
-          notice('Sleeping beachgoer flattened!');
+          if(byPlayer)notice('Sleeping beachgoer flattened!');
         }
         continue;
       }
-      if(o.type==='swim'||o.type==='prop'||!near(o,x,z,yaw,r.halfW,r.halfL))continue;
+      if(o.hidden||o.type==='swim'||o.type==='prop'||!near(o,x,z,yaw,r.halfW,r.halfL))continue;
       if(o.type==='football-player'){
         const side=o.x<x?-1:1;
         o.dodgeX=clamp(x+side*(r.halfW+1.0),-.85,28.3);
@@ -335,11 +340,11 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
         o.x=outX;o.z=outZ;o.panic=4;o.escapeX=clamp(x+(x>21?-1:1)*7,.8,28.2);o.escapeZ=outZ;continue;
       }
       if(o.immune>0)continue;
-      seatGear(o);o.hit=5.2;if(o.type==='measure-officer')o.line.visible=false;if(o.type==='measure-guests'){const officer=units.find(q=>q.measureGuests===o);if(officer)officer.line.visible=false;}o.immune=7.1;o.hitFromX=o.x;o.hitFromZ=o.z;
+      seatGear(o);o.hit=5.2;o.hitByTraffic=!byPlayer;if(o.type==='measure-officer')o.line.visible=false;if(o.type==='measure-guests'){const officer=units.find(q=>q.measureGuests===o);if(officer)officer.line.visible=false;}o.immune=7.1;o.hitFromX=o.x;o.hitFromZ=o.z;
       // Set the prone footprint just beside the vehicle rather than leaving it obscured beneath it.
       o.hitToX=outX;o.hitToZ=outZ;o.hitYaw=yaw;o.panic=5.5;
       o.escapeX=clamp(x+(x>21?-1:1)*7,.8,28.2);o.escapeZ=outZ;
-      notice(o.type==='activity'?'Leash inspection interrupted!':o.type==='security'?'Security guard knocked down!':'Beachgoer knocked down!');
+      if(byPlayer)notice(o.type==='activity'?'Leash inspection interrupted!':o.type==='security'?'Security guard knocked down!':'Beachgoer knocked down!');
     }
   }
   function crush(x,z,yaw,r,byPlayer){
@@ -442,11 +447,11 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
             o.ground.scale.set(inspection?3.0:prone?2.0:1.87*ratio,inspection?3.0/ratio:prone?2.0/ratio:1.87,1);
             o.ground.visible=true;o.sprite.visible=false;if(o.shadow)o.shadow.visible=false;
             // A brief, small, stylized adult-only mark. No wounds or gore.
-            if(!staticPerson&&!o.impactMark){
+            if(!staticPerson&&!o.hitByTraffic&&!o.impactMark){
               o.impactMark=new T.Mesh(new T.CircleGeometry(1,24),new T.MeshBasicMaterial({color:0x9c3737,transparent:true,opacity:.24,depthWrite:false}));
               o.impactMark.rotation.x=-Math.PI/2;group.add(o.impactMark);
             }
-            if(!staticPerson){o.impactMark.position.set(o.x+.22,.028,o.z+.14);o.impactMark.scale.set(.30,.19,1);
+            if(!staticPerson&&!o.hitByTraffic&&o.impactMark){o.impactMark.position.set(o.x+.22,.028,o.z+.14);o.impactMark.scale.set(.30,.19,1);
             o.impactMark.material.opacity=.22*Math.max(0,1-age/2.9);o.impactMark.visible=age<2.9;}
           }
         }else{
@@ -605,7 +610,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
           for(const xx of candidates)if(!trafficBlocked(xx,nz,heading,o.halfW,o.halfL)){nx=xx;crowded=false;break}
         }
         const oldX=o.x,oldZ=o.z;
-        if(tick>0&&!crowded&&!carAhead){o.x=nx;o.z=nz;o.v=Math.min(o.cruiseSpeed,o.v+tick*4.5);crush(o.x,o.z,heading,r,false);crushGear(o.x,o.z,heading,r,false)}
+        if(tick>0&&!crowded&&!carAhead){o.x=nx;o.z=nz;o.v=Math.min(o.cruiseSpeed,o.v+tick*4.5);crush(o.x,o.z,heading,r,false);crushGear(o.x,o.z,heading,r,false);contactPeople(o.x,o.z,heading,r,false)}
         else if(tick>0){o.v=Math.max(1.2,o.v-tick*3);if(!carAhead)o.x=nx}
         // A brief hit is detected at the actual car footprint, independent of the
         // player's movement. Recovery and invulnerability belong to the player.
