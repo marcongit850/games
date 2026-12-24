@@ -1,4 +1,5 @@
 import * as T from './three.module.min.js';
+import {attachRollingWheels} from './rolling-wheels.js';
 import {createBeachLife} from './beach-life.js';
 import {addBeachSigns,addBeachWalkovers,addWelcomeSign,addOneWaltonSign,createSignImpact} from './beach-signs.js';
 const $=id=>document.getElementById(id),R=new T.WebGLRenderer({antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(58,1,.08,450);
@@ -115,6 +116,7 @@ const roles={
 let role='sheriff',roleTextures={};
 const photoVehicle=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({transparent:true,alphaTest:.025,depthWrite:true,toneMapped:false,side:T.DoubleSide}));
 truck.add(photoVehicle);photoVehicle.visible=false;
+const photoWheelFx=attachRollingWheels(T,photoVehicle.material);let playerWheelPhase=0;
 for(const [id,r] of Object.entries(roles))loadTexture('./assets/'+r.asset+'.webp',tex=>{roleTextures[id]=tex;if(id===role)applyRole()});
 const shadowCanvas=document.createElement('canvas');shadowCanvas.width=128;shadowCanvas.height=128;
 const shctx=shadowCanvas.getContext('2d'),grad=shctx.createRadialGradient(64,64,6,64,64,64);
@@ -128,6 +130,7 @@ const contacts=[];
 for(const sx of [-1.04,1.04]){const contact=new T.Mesh(new T.PlaneGeometry(.78,1.35),new T.MeshBasicMaterial({map:shTex,transparent:true,depthWrite:false,toneMapped:false,opacity:.97}));contact.rotation.x=-pi/2;contact.position.set(sx,.026,1.22);truck.add(contact);contacts.push(contact);}
 function applyRole(){
   const r=roles[role],walking=role==='beachgoer',tex=roleTextures[role];
+  photoWheelFx.setAsset(r.asset);
   for(const obj of truckGeometry)obj.visible=!tex&&role==='sheriff';
   photoVehicle.visible=!!tex;
   if(tex){photoVehicle.material.map=tex;photoVehicle.material.needsUpdate=true;photoVehicle.scale.set(r.width,r.height,1)}
@@ -181,6 +184,7 @@ const life=createBeachLife({T,S,roles,shadow:shTex,notice,bark:playDogBark});
 const signImpact=createSignImpact(T,[...privateSigns.children,welcomeSign,oneWaltonSign],notice);
 $('cruise').onclick=()=>{if(state!=='paused'&&state!=='pick'&&playerDown<=0)cruise=!cruise};
 function reset(){
+  playerWheelPhase=0;photoWheelFx.setPhase(0);
   cruise=false;playerDown=playerImmune=0;respawnPoint=null;resumeAuto=false;truck.position.set(role==='beachgoer'?3.55:3.1,0,0);yaw=cameraYaw=v=idx=marks.count=walkCycle=0;
   lastX=truck.position.x;lastZ=0;keys={};state='ready';$('end').hidden=true;$('tip').hidden=false;$('notice').hidden=true;
   const walking=role==='beachgoer';
@@ -244,6 +248,7 @@ function loop(now){
       yaw+=clamp(parallel-yaw,-dt*1.3,dt*1.3);
     }
     for(let w of wheels)w.rotation.y+=v*dt/.45;
+    if(!walking){playerWheelPhase+=v*dt/(role==='lifeguard'?.32:.43);photoWheelFx.setPhase(playerWheelPhase);}
     if(walking){walkCycle+=Math.abs(v)*dt*4.2;photoVehicle.position.y=r.height*.5+Math.abs(Math.sin(walkCycle*Math.PI/2))*.023}
     if(!walking&&Math.hypot(lastX-p.x,lastZ-p.z)>.22){lastX=p.x;lastZ=p.z;for(let k of [-1,1]){
       dummy.position.set(p.x+k*r.halfW*.84*Math.cos(yaw)-r.halfL*.67*Math.sin(yaw),.009,p.z+r.halfL*.67*Math.cos(yaw)+k*r.halfW*.84*Math.sin(yaw));dummy.rotation.set(0,-yaw,0);dummy.scale.set(walking?.2:r.halfW*.35,1,Math.max(.24,Math.abs(v)*dt*1.15));dummy.updateMatrix();marks.setMatrixAt(idx++%1200,dummy.matrix)}

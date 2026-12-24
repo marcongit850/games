@@ -1,8 +1,9 @@
+import {attachRollingWheels} from './rolling-wheels.js';
 import {makeSleeper,makeRentalChair} from './beach-objects.js';
 // Original image-based beach scene, with independent crowd and traffic simulations.
 export function createBeachLife({T,S,roles,shadow,notice,bark}){
   const rng=(a,b)=>a+Math.random()*(b-a),clamp=T.MathUtils.clamp;
-  const names=['measure-officer-0','measure-officer-1','measure-officer-2','measure-guests','sleep-body-1','sleep-body-2','sleep-body-3','sleep-towel-1','sleep-towel-2','sleep-towel-3','private-security','ghost-chair','ghost-chair-back','seat1-empty','seat1-rise-1','seat1-rise-2','seat1-rise-3','dog-leash-inspection','npc-walk1','npc-walk2','npc-walk3','npc-walk4','npc-walk5','npc-walk6','npc-fish','npc-seat1','npc-seat2','npc-family','npc-carry','npc-build','npc-swim','prop-tent','prop-chairs','castle-intact','castle-damaged','castle-flat','pickup','code','lifeguard','front-sheriff','front-code','front-lifeguard','side-sheriff','side-code','side-lifeguard','gear-tent','gear-umbrella','gear-chairs','flat-person1','flat-person2','flat-person3','water-raft','water-family','water-couple','water-ring'];
+  const names=['dog-inspection-0','dog-inspection-1','dog-inspection-2','dog-inspection-3','measure-late-officer-0','measure-late-officer-1','measure-late-officer-2','measure-late-guests','measure-officer-0','measure-officer-1','measure-officer-2','measure-guests','sleep-body-1','sleep-body-2','sleep-body-3','sleep-towel-1','sleep-towel-2','sleep-towel-3','private-security','ghost-chair','ghost-chair-back','seat1-empty','seat1-rise-1','seat1-rise-2','seat1-rise-3','dog-leash-inspection','npc-walk1','npc-walk2','npc-walk3','npc-walk4','npc-walk5','npc-walk6','npc-fish','npc-seat1','npc-seat2','npc-family','npc-carry','npc-build','npc-swim','prop-tent','prop-chairs','castle-intact','castle-damaged','castle-flat','pickup','code','lifeguard','front-sheriff','front-code','front-lifeguard','side-sheriff','side-code','side-lifeguard','gear-tent','gear-umbrella','gear-chairs','flat-person1','flat-person2','flat-person3','water-raft','water-family','water-couple','water-ring'];
   const cycles=['fishing-cast','fisher2-walk','family2','family3','family4','family','family-front','family-back','carry','builder-walk','builder-run','run','stumble1','stumble2','stumble3','swim1','swim2','fisher','fisher-front','fisher-back','seat1-walk','seat2-walk'];
   for(let i=1;i<=6;i++)cycles.push('walk'+i,'walk'+i+'-front','walk'+i+'-back');
   for(const c of cycles)for(let i=0;i<4;i++)names.push(c+'-'+i);
@@ -26,7 +27,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     o.x=edge+.55;o.z=o.homeZ;o.h=o.baseH;o.flip=false;o.y=.018;
     // Kneel, extend the tape, then look up at the seated adults.
     const pose=[0,1,1,0,2,2,0][Math.floor(time*1.65)%7];
-    o.image='measure-officer-'+pose;
+    o.image=o.posePrefix+'-'+pose;
     o.line.position.set((edge+target)*.5,.045,o.homeZ+.13);
     o.line.scale.set(target-edge,.085,1);
     o.line.visible=!o.hit&&!o.measureGuests.hit;
@@ -35,6 +36,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     let mat=new T.SpriteMaterial({transparent:true,alphaTest:.035,depthWrite:true,toneMapped:false,color:0xffffff});
     let sprite=new T.Sprite(mat);sprite.center.set(.5,0);group.add(sprite);sprite.visible=false;
     const o={kind,x,z,homeX:x,homeZ:z,h,baseH:h,sprite,mat,image:kind,step:Math.random()*7,phase:Math.random()*6,panic:0,hit:0,immune:0,flip:false,sideFlip:false,look:'side',route:null,routeWait:null,headingX:0,headingZ:0,radius:opts.radius||.43,swimType:Math.random()<.5?'swim1':'swim2',opts,...opts};
+    if(opts.type==='vehicle'){o.wheelFx=attachRollingWheels(T,mat);o.wheelPhase=0;}
     if(opts.type!=='swim'){
       const sh=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:shadow,transparent:true,depthWrite:false,toneMapped:false,opacity:.55}));
       sh.rotation.x=-Math.PI/2;group.add(sh);o.shadow=sh;
@@ -42,6 +44,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     return o;
   }
   function display(o,image=o.image){
+    if(o.oriented)o.oriented.visible=false;
     if(o.hidden){o.sprite.visible=false;if(o.shadow)o.shadow.visible=false;if(o.ground)o.ground.visible=false;if(o.model)o.model.visible=false;return}
     if(o.type==='sleeper'){
       const i=o.kind.slice(-1),body=textures['sleep-body-'+i],towel=textures['sleep-towel-'+i];
@@ -79,14 +82,31 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
       if(!mirrors[image]){const m=t.clone();m.repeat.x=-1;m.offset.x=1;m.needsUpdate=true;mirrors[image]=m}
       t=mirrors[image];
     }
+    if(o.wheelFx)o.wheelFx.setAsset(textures[image]?image:o.kind);
     if(o.mat.map!==t){o.mat.map=t;o.mat.needsUpdate=true}
     o.sprite.visible=true;
     const ratio=t.image.width/t.image.height;
     o.sprite.scale.set(o.width||o.h*ratio,o.h,1);
     o.sprite.position.set(o.x,o.y??.018,o.z);
+    // Stationary gear and seated guests have a fixed world-space angle toward
+    // the Gulf (negative x), rather than always billboarding at the camera.
+    // Active walkers, inspectors, swimmers and cars keep their directional poses.
+    const coastal=o.type==='prop'||o.type==='measure-guests'||o.type==='seat'&&image===o.kind;
+    if(coastal){
+      if(!o.oriented){
+        o.oriented=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({transparent:true,alphaTest:.035,depthWrite:true,toneMapped:false,side:T.DoubleSide}));
+        o.oriented.name='Stationary gear angled toward Gulf';group.add(o.oriented);
+        const bias=o.type==='measure-guests'?.45:o.kind==='prop-tent'?.43:.60+.10*Math.sin(o.homeZ*.27);
+        o.oriented.rotation.y=-bias;
+      }
+      if(o.oriented.material.map!==t){o.oriented.material.map=t;o.oriented.material.needsUpdate=true}
+      o.oriented.scale.set((o.width||o.h*ratio)*1.045,o.h,1);
+      o.oriented.position.set(o.x,(o.y??.018)+o.h*.5,o.z);
+      o.oriented.visible=true;o.sprite.visible=false;
+    }
     if(o.shadow){o.shadow.position.set(o.x+.13,.014,o.z+.05);o.shadow.scale.set((o.width||o.h*ratio)*.9,o.type==='vehicle'?o.length*1.1:Math.max(.6,o.h*.5),1)}
   }
-  function dispose(o){if(o.model)group.remove(o.model);group.remove(o.sprite);o.mat.dispose();if(o.shadow){group.remove(o.shadow);o.shadow.geometry.dispose();o.shadow.material.dispose()}if(o.ground){group.remove(o.ground);o.ground.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose()}})}if(o.impactMark){group.remove(o.impactMark);o.impactMark.geometry.dispose();o.impactMark.material.dispose()}if(o.line){group.remove(o.line);o.line.geometry.dispose();o.line.material.dispose()}}
+  function dispose(o){if(o.oriented){group.remove(o.oriented);o.oriented.geometry.dispose();o.oriented.material.dispose()}if(o.model)group.remove(o.model);group.remove(o.sprite);o.mat.dispose();if(o.shadow){group.remove(o.shadow);o.shadow.geometry.dispose();o.shadow.material.dispose()}if(o.ground){group.remove(o.ground);o.ground.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose()}})}if(o.impactMark){group.remove(o.impactMark);o.impactMark.geometry.dispose();o.impactMark.material.dispose()}if(o.line){group.remove(o.line);o.line.geometry.dispose();o.line.material.dispose()}}
   function clear(){for(const o of [...units,...traffic,...castles])dispose(o);units.length=traffic.length=castles.length=0}
   function add(kind,x,z,h,opts={}){const o=obj(kind,x,z,h,opts);units.push(o);return o}
   function castle(x,z){const o=obj('castle-intact',x,z,.62,{radius:.65,stage:0});castles.push(o);return o}
@@ -99,11 +119,18 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     const sleepKey=kind+':'+x+':'+z;
     return add(kind,x,z,.05,{type:'sleeper',radius:.63,blanketAngle:angle,blanketLength:length,sleepKey,flattened:flattenedSleepers.has(sleepKey)});
   }
+  function addInspection(x,z,guestAsset,posePrefix){
+    const measureGuests=add(guestAsset,x,z,2.10,{type:'measure-guests',radius:1.5});
+    const inspector=add(posePrefix+'-0',.85,z,1.12,{type:'measure-officer',radius:.46,measureGuests,posePrefix});
+    inspector.line=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:tapeTexture,toneMapped:false}));
+    inspector.line.rotation.x=-Math.PI/2;group.add(inspector.line);
+    measureScene(inspector,0);
+  }
   function populate(){
     clear();
     // A recognizable family beach, with varied activities close to the starting point.
     add('npc-family',5.5,-8,1.76,{type:'family',familyCycle:'family',radius:.83});
-    add('dog-leash-inspection',7.5,-5.6,2.0,{type:'activity',radius:1.55});
+    add('dog-inspection-0',7.5,-5.6,2.0,{type:'activity',radius:1.55});
     add('family2-0',16,-35,1.82,{type:'family',familyCycle:'family2',radius:.83});
     add('family3-0',13,16,1.82,{type:'family',familyCycle:'family3',radius:.83});
     add('family4-0',9,-84,1.8,{type:'family',familyCycle:'family4',radius:.83});
@@ -112,11 +139,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     add('fishing-cast-0',1.6,-32,2.06,{type:'fish',castFishing:true,radius:.46});
     // Shoreline inspection: one recurring officer, one seated group and a real
     // tape whose length is updated with the surf. The same identities persist.
-    const measureGuests=add('measure-guests',7.6,-23.5,2.10,{type:'measure-guests',radius:1.5});
-    const inspector=add('measure-officer-0',.85,-23.5,1.12,{type:'measure-officer',radius:.46,measureGuests});
-    inspector.line=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:tapeTexture,toneMapped:false}));
-    inspector.line.rotation.x=-Math.PI/2;group.add(inspector.line);
-    measureScene(inspector,0);
+    addInspection(7.6,-23.5,'measure-guests','measure-officer');
     add('npc-walk1',14,-25,1.7,{type:'walk'});
     add('npc-walk2',12,-6,1.82,{type:'walk'});
     add('npc-walk4',19,-9,1.78,{type:'walk'});
@@ -156,6 +179,9 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
       add(Math.random()<.5?'npc-seat1':'npc-seat2',rng(10,25),j(),2.1,{type:'seat',radius:1.25});
       if(Math.random()<.7)castle(rng(2.8,6.5),j());
     }
+    // A second officer and an entirely different set of seated adults,
+    // ahead of the private beach sign and before the rental chairs.
+    addInspection(7.4,-109.6,'measure-late-guests','measure-late-officer');
     // Twenty empty chairs, two rows of ten, facing the Gulf. The first
     // row is 20 feet from the waterline; the second is directly behind it.
     for(const x of [6.1,8.8])for(let i=0;i<10;i++)add('ghost-chair',x,-119-i*2.65,1.03,{type:'prop',radius:.60,width:1.02,ghostChair:true});
@@ -324,6 +350,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
       // A paused simulation retains the current animation frame rather than
       // switching to a mismatched still image.
       if(dt<=0){if(!o.ground?.visible)display(o);continue}
+      if(o.oriented)o.oriented.visible=false;
       o.immune=Math.max(0,o.immune-dt);
       if(o.type==='sleeper'||o.ghostChair){display(o);continue}
       const mobile=['walk','family','build','fish','seat'].includes(o.type);
@@ -372,6 +399,11 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
       if(o.type==='measure-guests'){o.x=o.homeX;o.z=o.homeZ;o.h=o.baseH;o.image=o.kind;o.flip=false;display(o);continue}
       if(o.type==='security'){o.x=o.homeX;o.z=o.homeZ;o.h=o.baseH;display(o);continue}
       if(o.type==='activity'){
+        // The same owner, officer and retriever remain in place. A four-pose
+        // ping-pong loop lets the officer adjust the leash and the dog wag/turn.
+        o.x=o.homeX;o.z=o.homeZ;o.h=o.baseH;
+        const leashFrame=[0,1,2,3,2,1][Math.floor(elapsed*2.1)%6];
+        o.image='dog-inspection-'+leashFrame;o.flip=false;
         if(state==='play'){
           const close=Math.hypot(o.x-p.x,o.z-p.z)<8.5||traffic.some(q=>Math.hypot(o.x-q.x,o.z-q.z)<6.5);
           if(close&&!o.barked){o.barked=true;bark?.();}
@@ -518,6 +550,8 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
         if(o.z<-151||o.z>66||(o.z-p.z)*o.dir<-33||Math.abs(o.z-p.z)>85){dispose(o);traffic.splice(i,1);continue}
         const dz=camera.position.z-o.z,dx=camera.position.x-o.x;
         const moveX=o.x-oldX,moveZ=o.z-oldZ;
+        o.wheelPhase+=Math.hypot(moveX,moveZ)/(o.role==='lifeguard'?.32:.43);
+        o.wheelFx.setPhase(o.wheelPhase);
         const viewDot=moveX*dx+moveZ*dz;
         // Use actual longitudinal travel for the shown front/rear; a car does not suddenly
         // turn broadside simply because it is close to the camera.
