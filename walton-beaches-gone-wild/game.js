@@ -234,7 +234,7 @@ function loop(now){
     // never traps the player; moving vehicles retain their impact interactions.
     if(!walking&&Math.abs(v)>.5&&!wrapped){life.playerContact(nx,nz,yaw,r,v);signImpact.contact(nx,nz,yaw,r,v)}
     p.x=nx;p.z=nz;
-    if(wrapped){lastX=p.x;lastZ=p.z;idx=marks.count=0;life.reset(role,p);signImpact.reset();}
+    if(wrapped){lastX=p.x;lastZ=p.z;idx=marks.count=0;life.reset(role,p,true);signImpact.reset();}
     const sideHit=Math.abs(nextX-nx)>.008;
     // Waterline and dune toe are sliding edges. Keep forward momentum and
     // steering so getting onto the sand again never requires reversing.

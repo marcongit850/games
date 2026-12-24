@@ -8,7 +8,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
   for(const c of cycles)for(let i=0;i<4;i++)names.push(c+'-'+i);
   const textures={},mirrors={},loader=new T.TextureLoader();
   for(const n of names)loader.load('./assets/'+n+'.webp',map=>{map.colorSpace=T.SRGBColorSpace;textures[n]=map});
-  const units=[],traffic=[],castles=[];
+  const units=[],traffic=[],castles=[],flattenedSleepers=new Set();
   const group=new T.Group();S.add(group);
   const chairPrototype=makeRentalChair(T);
   function obj(kind,x,z,h,opts={}){
@@ -29,6 +29,16 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
       if(!o.ground){
         o.ground=makeSleeper(T,body,towel,o.kind,o.blanketLength);
         group.add(o.ground);
+        o.sleepBody=o.ground.getObjectByName('Raised isolated human body');
+        o.sleepShadow=o.ground.getObjectByName('Body contact shadow');
+      }
+      // Keep the towel and identity intact. Flatten the independent body mesh
+      // permanently after a vehicle impact, until a fresh game is started.
+      if(o.flattened){
+        o.sleepBody.scale.set(1.15,1.06,.035);
+        o.sleepBody.position.z=.012;
+        o.sleepShadow.material.opacity=.10;
+        if(o.sleepBody.material.vertexColors){o.sleepBody.material.vertexColors=false;o.sleepBody.material.needsUpdate=true}
       }
       o.ground.rotation.set(-Math.PI/2,0,o.blanketAngle);
       o.ground.position.set(o.x,.035,o.z);
@@ -66,7 +76,8 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     return add(kind,x,z,h,{type:'swim',waterActivity:active?'stroke':kind==='water-raft'||kind==='water-ring'?'float':'wade',amplitudeX:active?rng(.5,2.6):rng(.1,.45),amplitudeZ:active?rng(2.4,6.2):rng(.2,.8),rate:rng(.08,.24),waterDirection:Math.random()<.5?-1:1});
   }
   function sleeper(kind,x,z,angle,length=2.15){
-    return add(kind,x,z,.05,{type:'sleeper',radius:.63,blanketAngle:angle,blanketLength:length});
+    const sleepKey=kind+':'+x+':'+z;
+    return add(kind,x,z,.05,{type:'sleeper',radius:.63,blanketAngle:angle,blanketLength:length,sleepKey,flattened:flattenedSleepers.has(sleepKey)});
   }
   function populate(){
     clear();
@@ -141,7 +152,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     const o=obj(r.asset,x,z,r.height,{type:'vehicle',role,dir,v:speed,cruiseSpeed:speed,laneX:x,react,avoidX:null,width:r.width,length:r.halfL*2,halfW:r.halfW,halfL:r.halfL,playerContact:false});
     traffic.push(o);
   }
-  function reset(role,p){populate();shuffle();spawnTimer=6.6;elapsed=0;nextDirection=1;passCount=0;if(role==='beachgoer'){spawn(p,-1,21,true);spawn(p,1,30);nextDirection=-1;spawnTimer=4.2}}
+  function reset(role,p,continueLap=false){if(!continueLap)flattenedSleepers.clear();populate();shuffle();spawnTimer=6.6;elapsed=0;nextDirection=1;passCount=0;if(role==='beachgoer'){spawn(p,-1,21,true);spawn(p,1,30);nextDirection=-1;spawnTimer=4.2}}
   function safeSpot(p,car){
     const basis=car?.x??p.x, side=p.x>=basis?1:-1;
     for(const n of [side*4,-side*4,side*6,-side*6,side*9,-side*9]){
@@ -155,6 +166,22 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
   function near(o,x,z,yaw,w,l){
     const dx=o.x-x,dz=o.z-z,s=Math.sin(yaw),c=Math.cos(yaw);
     return Math.abs(dx*c+dz*s)<w+o.radius&&Math.abs(dx*s-dz*c)<l+o.radius;
+  }
+  function nearSleeper(o,x,z,yaw,r){
+    // Test the vehicle against the oriented footprint of the human, not the
+    // full towel. All three vehicles can make contact from any approach.
+    const id=o.kind.slice(-1),tex=textures['sleep-body-'+id];
+    const len=o.sleepBody?.geometry.parameters.height??o.blanketLength*(id==='2'?.72:.83);
+    const width=o.sleepBody?.geometry.parameters.width??len*(tex?tex.image.width/tex.image.height:.43);
+    const a=o.blanketAngle,dx=o.x-x,dz=o.z-z;
+    const u=[Math.cos(yaw),Math.sin(yaw)],v=[Math.sin(yaw),-Math.cos(yaw)];
+    const b=[Math.cos(a),-Math.sin(a)],d=[Math.sin(a),Math.cos(a)];
+    const dot=(m,n)=>m[0]*n[0]+m[1]*n[1];
+    return [u,v,b,d].every(axis=>{
+      const vehicle=r.halfW*Math.abs(dot(axis,u))+r.halfL*Math.abs(dot(axis,v));
+      const human=width*.5*Math.abs(dot(axis,b))+len*.5*Math.abs(dot(axis,d));
+      return Math.abs(dx*axis[0]+dz*axis[1])<vehicle+human;
+    });
   }
   function blocked(x,z,yaw,w,l,includeVehicles=false){
     if(units.some(o=>!o.hidden&&!o.broken&&o.type!=='swim'&&near(o,x,z,yaw,w,l)))return true;
@@ -185,7 +212,14 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     crushGear(x,z,yaw,r,true);
     // Non-graphic contact reactions for standalone adult characters.
     for(const o of units){
-      if(o.type==='swim'||o.type==='prop'||o.type==='sleeper'||!near(o,x,z,yaw,r.halfW,r.halfL))continue;
+      if(o.type==='sleeper'){
+        if(!o.hidden&&!o.flattened&&nearSleeper(o,x,z,yaw,r)){
+          o.flattened=true;flattenedSleepers.add(o.sleepKey);display(o);
+          notice('Sleeping beachgoer flattened!');
+        }
+        continue;
+      }
+      if(o.type==='swim'||o.type==='prop'||!near(o,x,z,yaw,r.halfW,r.halfL))continue;
       const side=(o.x-x)*Math.cos(yaw)+(o.z-z)*Math.sin(yaw);
       const sign=side<-.1?-1:1;
       const move=r.halfW+o.radius+.8;
