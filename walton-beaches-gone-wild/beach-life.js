@@ -4,12 +4,28 @@ import {makeSleeper,makeRentalChair} from './beach-objects.js';
 export function createBeachLife({T,S,roles,shadow,notice,bark}){
   const rng=(a,b)=>a+Math.random()*(b-a),clamp=T.MathUtils.clamp;
   const names=['dog-inspection-0','dog-inspection-1','dog-inspection-2','dog-inspection-3','measure-late-officer-0','measure-late-officer-1','measure-late-officer-2','measure-late-guests','measure-officer-0','measure-officer-1','measure-officer-2','measure-guests','sleep-body-1','sleep-body-2','sleep-body-3','sleep-towel-1','sleep-towel-2','sleep-towel-3','private-security','ghost-chair','ghost-chair-back','seat1-empty','seat1-rise-1','seat1-rise-2','seat1-rise-3','dog-leash-inspection','npc-walk1','npc-walk2','npc-walk3','npc-walk4','npc-walk5','npc-walk6','npc-fish','npc-seat1','npc-seat2','npc-family','npc-carry','npc-build','npc-swim','prop-tent','prop-chairs','castle-intact','castle-damaged','castle-flat','pickup','code','lifeguard','front-sheriff','front-code','front-lifeguard','side-sheriff','side-code','side-lifeguard','gear-tent','gear-umbrella','gear-chairs','flat-person1','flat-person2','flat-person3','water-raft','water-family','water-couple','water-ring'];
+  // Separate photographic views of each original seated group, not mirrored
+  // or edge-on planes. Their world heading never changes.
+  for(const n of ['measure-guests','measure-late-guests'])for(const angle of ['right','back','left'])names.push(n+'-'+angle);
   const cycles=['fishing-cast','fisher2-walk','family2','family3','family4','family','family-front','family-back','carry','builder-walk','builder-run','run','stumble1','stumble2','stumble3','swim1','swim2','fisher','fisher-front','fisher-back','seat1-walk','seat2-walk'];
   for(let i=1;i<=6;i++)cycles.push('walk'+i,'walk'+i+'-front','walk'+i+'-back');
   for(const c of cycles)for(let i=0;i<4;i++)names.push(c+'-'+i);
   const textures={},mirrors={},loader=new T.TextureLoader();
   for(const n of names)loader.load('./assets/'+n+'.webp',map=>{map.colorSpace=T.SRGBColorSpace;textures[n]=map});
   const units=[],traffic=[],castles=[],flattenedSleepers=new Set();
+  let viewCamera=null;
+  const wrapAngle=a=>Math.atan2(Math.sin(a),Math.cos(a));
+  function guestTexture(o){
+    const facing=o.facingYaw??-1.0;
+    if(!viewCamera)return o.kind;
+    const relative=wrapAngle(Math.atan2(viewCamera.position.x-o.x,viewCamera.position.z-o.z)-facing);
+    let sector=(Math.round(relative/(Math.PI/2))+4)%4;
+    // A small deadband keeps the view from flickering at the angle boundary.
+    if(o.viewSector!==undefined&&Math.abs(wrapAngle(relative-o.viewSector*Math.PI/2))<Math.PI/4+.12)sector=o.viewSector;
+    o.viewSector=sector;
+    const asset=o.kind+['','-right','-back','-left'][sector];
+    return textures[asset]?asset:o.kind;
+  }
   const group=new T.Group();S.add(group);
   const chairPrototype=makeRentalChair(T);
   // A reusable striped measuring-tape texture, laid horizontally across the sand.
@@ -77,6 +93,9 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
       return;
     }
     if(o.shadow)o.shadow.visible=true;
+    if(o.type==='measure-guests'&&o.hit<=0){
+      image=guestTexture(o);
+    }
     let t=textures[image]||textures[o.kind];if(!t)return;
     if(o.flip&&(cycles.some(c=>image.startsWith(c+'-'))||image.startsWith('flat-person')||image.startsWith('side-'))){
       if(!mirrors[image]){const m=t.clone();m.repeat.x=-1;m.offset.x=1;m.needsUpdate=true;mirrors[image]=m}
@@ -91,20 +110,41 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     // Stationary gear and seated guests have a fixed world-space angle toward
     // the Gulf (negative x), rather than always billboarding at the camera.
     // Active walkers, inspectors, swimmers and cars keep their directional poses.
-    const coastal=o.type==='prop'||o.type==='measure-guests'||o.type==='seat'&&image===o.kind;
+    const coastal=o.type==='prop'||o.type==='seat'&&image===o.kind;
     if(coastal){
       if(!o.oriented){
         o.oriented=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({transparent:true,alphaTest:.035,depthWrite:true,toneMapped:false,side:T.DoubleSide}));
         o.oriented.name='Stationary gear angled toward Gulf';group.add(o.oriented);
-        const bias=o.type==='measure-guests'?.45:o.kind==='prop-tent'?.43:.60+.10*Math.sin(o.homeZ*.27);
-        o.oriented.rotation.y=-bias;
+        const bias=o.kind==='prop-tent'?.43:.60+.10*Math.sin(o.homeZ*.27);
+        o.facingYaw=-bias;
       }
+      // The remaining single-angle equipment is kept as close to its fixed
+      // Gulfward heading as possible, without becoming a paper-thin edge.
+      // Preserve the alpha image's depth visibility from the player's path.
+      let heading=o.facingYaw;
+      if(viewCamera){
+        const cameraAngle=Math.atan2(viewCamera.position.x-o.x,viewCamera.position.z-o.z);
+        let delta=wrapAngle(cameraAngle-heading);
+        const side= Math.abs(delta)>Math.PI/2 ? Math.PI : 0;
+        delta=wrapAngle(delta-side);
+        const maxOblique=Math.PI*.29;
+        heading+=wrapAngle(delta-clamp(delta,-maxOblique,maxOblique));
+      }
+      o.oriented.rotation.y=heading;
       if(o.oriented.material.map!==t){o.oriented.material.map=t;o.oriented.material.needsUpdate=true}
       o.oriented.scale.set((o.width||o.h*ratio)*1.045,o.h,1);
       o.oriented.position.set(o.x,(o.y??.018)+o.h*.5,o.z);
       o.oriented.visible=true;o.sprite.visible=false;
     }
-    if(o.shadow){o.shadow.position.set(o.x+.13,.014,o.z+.05);o.shadow.scale.set((o.width||o.h*ratio)*.9,o.type==='vehicle'?o.length*1.1:Math.max(.6,o.h*.5),1)}
+    if(o.shadow){
+      o.shadow.position.set(o.x+.13,.014,o.z+.05);
+      if(o.type==='measure-guests'){
+        // Fixed chair-row footprint, independent of camera view and sprite width.
+        const front=textures[o.kind],width=front?o.baseH*front.image.width/front.image.height:3;
+        o.shadow.rotation.set(-Math.PI/2,0,o.facingYaw??-1);
+        o.shadow.scale.set(width*.93,1.45,1);
+      }else o.shadow.scale.set((o.width||o.h*ratio)*.9,o.type==='vehicle'?o.length*1.1:Math.max(.6,o.h*.5),1);
+    }
   }
   function dispose(o){if(o.oriented){group.remove(o.oriented);o.oriented.geometry.dispose();o.oriented.material.dispose()}if(o.model)group.remove(o.model);group.remove(o.sprite);o.mat.dispose();if(o.shadow){group.remove(o.shadow);o.shadow.geometry.dispose();o.shadow.material.dispose()}if(o.ground){group.remove(o.ground);o.ground.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose()}})}if(o.impactMark){group.remove(o.impactMark);o.impactMark.geometry.dispose();o.impactMark.material.dispose()}if(o.line){group.remove(o.line);o.line.geometry.dispose();o.line.material.dispose()}}
   function clear(){for(const o of [...units,...traffic,...castles])dispose(o);units.length=traffic.length=castles.length=0}
@@ -120,7 +160,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     return add(kind,x,z,.05,{type:'sleeper',radius:.63,blanketAngle:angle,blanketLength:length,sleepKey,flattened:flattenedSleepers.has(sleepKey)});
   }
   function addInspection(x,z,guestAsset,posePrefix){
-    const measureGuests=add(guestAsset,x,z,2.10,{type:'measure-guests',radius:1.5});
+    const measureGuests=add(guestAsset,x,z,2.10,{type:'measure-guests',radius:1.5,facingYaw:-1.0});
     const inspector=add(posePrefix+'-0',.85,z,1.12,{type:'measure-officer',radius:.46,measureGuests,posePrefix});
     inspector.line=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:tapeTexture,toneMapped:false}));
     inspector.line.rotation.x=-Math.PI/2;group.add(inspector.line);
@@ -309,6 +349,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
     }
   }
   function update(dt,{player:p,role,yaw,v,state,camera,playerVulnerable=false,onPlayerHit,waterTime}){
+    viewCamera=camera;
     if(state==='pick'||state==='paused')dt=0;
     elapsed+=dt;waterTime=waterTime??elapsed;
     const threats=traffic.map(o=>({source:o,x:o.x,z:o.z,v:o.v,yaw:o.dir===1?0:Math.PI,w:o.halfW}));
