@@ -1,0 +1,465 @@
+// Original image-based beach scene, with independent crowd and traffic simulations.
+export function createBeachLife({T,S,roles,shadow,notice,bark}){
+  const rng=(a,b)=>a+Math.random()*(b-a),clamp=T.MathUtils.clamp;
+  const names=['sleep-1','sleep-2','sleep-3','private-security','ghost-chair','ghost-chair-back','seat1-empty','seat1-rise-1','seat1-rise-2','seat1-rise-3','dog-leash-inspection','npc-walk1','npc-walk2','npc-walk3','npc-walk4','npc-walk5','npc-walk6','npc-fish','npc-seat1','npc-seat2','npc-family','npc-carry','npc-build','npc-swim','prop-tent','prop-chairs','castle-intact','castle-damaged','castle-flat','pickup','code','lifeguard','front-sheriff','front-code','front-lifeguard','side-sheriff','side-code','side-lifeguard','gear-tent','gear-umbrella','gear-chairs','flat-person1','flat-person2','flat-person3','water-raft','water-family','water-couple','water-ring'];
+  const cycles=['fishing-cast','fisher2-walk','family2','family3','family4','family','family-front','family-back','carry','builder-walk','builder-run','run','stumble1','stumble2','stumble3','swim1','swim2','fisher','fisher-front','fisher-back','seat1-walk','seat2-walk'];
+  for(let i=1;i<=6;i++)cycles.push('walk'+i,'walk'+i+'-front','walk'+i+'-back');
+  for(const c of cycles)for(let i=0;i<4;i++)names.push(c+'-'+i);
+  const textures={},mirrors={},loader=new T.TextureLoader();
+  for(const n of names)loader.load('./assets/'+n+'.webp',map=>{map.colorSpace=T.SRGBColorSpace;textures[n]=map});
+  const units=[],traffic=[],castles=[];
+  const group=new T.Group();S.add(group);
+  function obj(kind,x,z,h,opts={}){
+    let mat=new T.SpriteMaterial({transparent:true,alphaTest:.035,depthWrite:true,toneMapped:false,color:0xffffff});
+    let sprite=new T.Sprite(mat);sprite.center.set(.5,0);group.add(sprite);sprite.visible=false;
+    const o={kind,x,z,homeX:x,homeZ:z,h,baseH:h,sprite,mat,image:kind,step:Math.random()*7,phase:Math.random()*6,panic:0,hit:0,immune:0,flip:false,sideFlip:false,look:'side',route:null,routeWait:null,headingX:0,headingZ:0,radius:opts.radius||.43,swimType:Math.random()<.5?'swim1':'swim2',opts,...opts};
+    if(opts.type!=='swim'){
+      const sh=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:shadow,transparent:true,depthWrite:false,toneMapped:false,opacity:.55}));
+      sh.rotation.x=-Math.PI/2;group.add(sh);o.shadow=sh;
+    }
+    return o;
+  }
+  function display(o,image=o.image){
+    if(o.hidden){o.sprite.visible=false;if(o.shadow)o.shadow.visible=false;if(o.ground)o.ground.visible=false;return}
+    if(o.type==='sleeper'){
+      const tex=textures[o.kind];if(!tex)return;
+      if(!o.ground){
+        o.ground=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:tex,transparent:true,alphaTest:.05,depthWrite:true,toneMapped:false,side:T.DoubleSide}));
+        group.add(o.ground);
+      }
+      const ratio=tex.image.width/tex.image.height;
+      o.ground.scale.set(o.blanketLength*ratio,o.blanketLength,1);
+      o.ground.rotation.set(-Math.PI/2,0,o.blanketAngle);
+      o.ground.position.set(o.x,.035,o.z);
+      o.ground.visible=true;o.sprite.visible=false;if(o.shadow)o.shadow.visible=false;
+      return;
+    }
+    if(o.shadow)o.shadow.visible=true;
+    let t=textures[image]||textures[o.kind];if(!t)return;
+    if(o.flip&&(cycles.some(c=>image.startsWith(c+'-'))||image.startsWith('flat-person')||image.startsWith('side-'))){
+      if(!mirrors[image]){const m=t.clone();m.repeat.x=-1;m.offset.x=1;m.needsUpdate=true;mirrors[image]=m}
+      t=mirrors[image];
+    }
+    if(o.mat.map!==t){o.mat.map=t;o.mat.needsUpdate=true}
+    o.sprite.visible=true;
+    const ratio=t.image.width/t.image.height;
+    o.sprite.scale.set(o.width||o.h*ratio,o.h,1);
+    o.sprite.position.set(o.x,o.y??.018,o.z);
+    if(o.shadow){o.shadow.position.set(o.x+.13,.014,o.z+.05);o.shadow.scale.set((o.width||o.h*ratio)*.9,o.type==='vehicle'?o.length*1.1:Math.max(.6,o.h*.5),1)}
+  }
+  function dispose(o){group.remove(o.sprite);o.mat.dispose();if(o.shadow){group.remove(o.shadow);o.shadow.geometry.dispose();o.shadow.material.dispose()}if(o.ground){group.remove(o.ground);o.ground.geometry.dispose();o.ground.material.dispose()}if(o.impactMark){group.remove(o.impactMark);o.impactMark.geometry.dispose();o.impactMark.material.dispose()}if(o.line){group.remove(o.line);o.line.geometry.dispose();o.line.material.dispose()}}
+  function clear(){for(const o of [...units,...traffic,...castles])dispose(o);units.length=traffic.length=castles.length=0}
+  function add(kind,x,z,h,opts={}){const o=obj(kind,x,z,h,opts);units.push(o);return o}
+  function castle(x,z){const o=obj('castle-intact',x,z,.62,{radius:.65,stage:0});castles.push(o);return o}
+  function family(x,z){add('npc-build',x,z,1.48,{kind:'npc-build',type:'build',radius:1.05});castle(x-.9,z+.45)}
+  function water(kind,x,z,h){
+    const active=kind==='npc-swim';
+    return add(kind,x,z,h,{type:'swim',waterActivity:active?'stroke':kind==='water-raft'||kind==='water-ring'?'float':'wade',amplitudeX:active?rng(.5,2.6):rng(.1,.45),amplitudeZ:active?rng(2.4,6.2):rng(.2,.8),rate:rng(.08,.24),waterDirection:Math.random()<.5?-1:1});
+  }
+  function sleeper(kind,x,z,angle,length=2.15){
+    return add(kind,x,z,.05,{type:'sleeper',radius:.63,blanketAngle:angle,blanketLength:length});
+  }
+  function populate(){
+    clear();
+    // A recognizable family beach, with varied activities close to the starting point.
+    add('npc-family',5.5,-8,1.76,{type:'family',familyCycle:'family',radius:.83});
+    add('dog-leash-inspection',7.5,-5.6,2.0,{type:'activity',radius:1.55});
+    add('family2-0',16,-35,1.82,{type:'family',familyCycle:'family2',radius:.83});
+    add('family3-0',13,16,1.82,{type:'family',familyCycle:'family3',radius:.83});
+    add('family4-0',9,-84,1.8,{type:'family',familyCycle:'family4',radius:.83});
+    family(7.1,-17);
+    add('npc-fish',1.2,-13,2.1,{type:'fish'});
+    add('fishing-cast-0',1.6,-32,2.06,{type:'fish',castFishing:true,radius:.46});
+    add('npc-walk1',6,-25,1.7,{type:'walk'});
+    add('npc-walk2',12,-6,1.82,{type:'walk'});
+    add('npc-walk4',19,-9,1.78,{type:'walk'});
+    add('npc-walk5',11,-21,1.67,{type:'walk'});
+    add('npc-walk6',16,-30,1.84,{type:'walk'});
+    water('npc-swim',-5.5,-12,.64);
+    water('water-raft',-3.7,-5,.82);
+    water('water-family',-2.2,-23,.91);
+    water('water-couple',-2.7,-36,.88);
+    water('water-ring',-7,-30,.78);
+    add('prop-tent',14,-12,2.45,{type:'prop',radius:1.7});
+    add('npc-seat2',12.3,-20,2.13,{type:'seat',radius:1.2});
+    add('prop-chairs',10,-29,2.3,{type:'prop',radius:1.25});
+    castle(3.5,-30);
+    // Distinct adults napping on real ground-aligned beach blankets.
+    sleeper('sleep-1',3.6,-12.3,.21,2.2);
+    sleeper('sleep-2',10.1,-22.1,-.38,2.12);
+    sleeper('sleep-3',4.45,-40.8,1.04,2.25);
+    sleeper('sleep-2',3.1,-61.0,-.18,2.08);
+    sleeper('sleep-1',14.2,-81.2,.56,2.20);
+    sleeper('sleep-3',5.0,-98.7,-.62,2.23);
+    // Select the least recently seen identity, excluding all nearby copies.
+    let walkerBag=[1,2,3,4,5,6].sort(()=>Math.random()-.5);
+    function uniqueWalker(z){const available=walkerBag.filter(i=>!units.some(o=>o.kind==='npc-walk'+i&&Math.abs(o.z-z)<52));const i=available[0]??walkerBag.reduce((best,n)=>{const distance=k=>Math.min(...units.filter(o=>o.kind==='npc-walk'+k).map(o=>Math.abs(o.z-z)),999);return distance(n)>distance(best)?n:best},walkerBag[0]);walkerBag=walkerBag.filter(k=>k!==i);walkerBag.push(i);return i}
+    for(let z=-144;z<60;z+=17){
+      if(z< -109||(z>-36&&z<10))continue;
+      const j=()=>z+rng(-4,4);
+      add('npc-walk'+uniqueWalker(z),rng(3,20),j(),rng(1.64,1.84),{type:'walk'});
+      // The four family identities occur only once per lap; identical sandcastle groups and fishermen are separated.
+      if(!units.some(o=>o.type==='build'&&Math.abs(o.z-z)<56)&&Math.random()<.85)family(rng(4,9),j()-4);
+      if(!units.some(o=>o.type==='fish'&&Math.abs(o.z-z)<38)&&Math.random()<.77)add('npc-fish',rng(.7,1.5),j(),2.12,{type:'fish'});
+      const waterKinds=['npc-swim','water-raft','water-family','water-couple','water-ring'];
+      const wk=waterKinds[Math.floor(rng(0,waterKinds.length))];
+      water(wk,wk==='npc-swim'?rng(-9,-4):rng(-5,-1.8),j(),wk==='npc-swim'?.65:.85);
+      if(Math.random()<.45)water('npc-swim',rng(-12,-7),j()+3,.64);
+      add(Math.random()<.42?'prop-tent':'prop-chairs',rng(12,23),j(),2.22,{type:'prop',radius:1.45});
+      add(Math.random()<.5?'npc-seat1':'npc-seat2',rng(10,25),j(),2.1,{type:'seat',radius:1.25});
+      if(Math.random()<.7)castle(rng(2.8,6.5),j());
+    }
+    // Reserved, empty rental setup: exactly ten blue chairs 20 feet landward
+    // of the waterline. Keep the furniture row unoccupied and evenly spaced.
+    for(let i=0;i<10;i++)add('ghost-chair',6.1,-119-i*2.65,1.03,{type:'prop',radius:.56,width:1.02,ghostChair:true});
+    add('private-security',9.15,-114.4,1.88,{type:'security',radius:.44});
+  }
+  let queue=[],spawnTimer=0,elapsed=0,nextDirection=1,passCount=0;
+  function shuffle(){queue=['sheriff','code','lifeguard'];for(let i=2;i>0;i--){let j=Math.floor(Math.random()*(i+1));[queue[i],queue[j]]=[queue[j],queue[i]]}}
+  function nextRole(){if(!queue.length)shuffle();return queue.shift()}
+  // Patrols follow their own beach lanes; they never chase the walker.
+  const laneMin=1.75,laneMax=5.25,lanes=[2,3.55,4.95];
+  const laneClamp=x=>clamp(x,laneMin,laneMax);
+  function spawn(p,dir,dist,first=false){
+    const role=nextRole(),r=roles[role];
+    const preferred=dir===1?[4.95,3.55,4.95]:[2,3.55,2];
+    let x=first?3.55:laneClamp(preferred[Math.floor(Math.random()*preferred.length)]+rng(-.20,.20));
+    let z=p.z+dir*dist;
+    if(z < -152 || z > 67){dir=-dir;z=p.z+dir*dist;x=dir===1?4.95:2}
+    z=clamp(z,-152,67);const speed=rng(5.6,7.1);
+    // Some drivers notice a pedestrian early, some react too late, and others simply hold their lane.
+    const n=passCount++;const react=n%3===0?0:n%3===1?rng(6.5,9):rng(1.2,2.3);
+    const o=obj(r.asset,x,z,r.height,{type:'vehicle',role,dir,v:speed,cruiseSpeed:speed,laneX:x,react,avoidX:null,width:r.width,length:r.halfL*2,halfW:r.halfW,halfL:r.halfL,playerContact:false});
+    traffic.push(o);
+  }
+  function reset(role,p){populate();shuffle();spawnTimer=6.6;elapsed=0;nextDirection=1;passCount=0;if(role==='beachgoer'){spawn(p,-1,21,true);spawn(p,1,30);nextDirection=-1;spawnTimer=4.2}}
+  function safeSpot(p,car){
+    const basis=car?.x??p.x, side=p.x>=basis?1:-1;
+    for(const n of [side*4,-side*4,side*6,-side*6,side*9,-side*9]){
+      for(const dz of [0,2,-2,4,-4]){
+        const point={x:clamp(p.x+n,.65,28.7),z:clamp(p.z+dz,-147,62)};
+        if(Math.abs(point.x-basis)>2.8&&!blocked(point.x,point.z,0,.35,.35,true))return point;
+      }
+    }
+    return {x:clamp(p.x+(p.x<15?5:-5),.65,28.7),z:clamp(p.z+3,-147,62)};
+  }
+  function near(o,x,z,yaw,w,l){
+    const dx=o.x-x,dz=o.z-z,s=Math.sin(yaw),c=Math.cos(yaw);
+    return Math.abs(dx*c+dz*s)<w+o.radius&&Math.abs(dx*s-dz*c)<l+o.radius;
+  }
+  function blocked(x,z,yaw,w,l,includeVehicles=false){
+    if(units.some(o=>!o.hidden&&!o.broken&&o.type!=='swim'&&near(o,x,z,yaw,w,l)))return true;
+    return includeVehicles&&traffic.some(o=>near(o,x,z,yaw,w+o.halfW,l+o.halfL));
+  }
+  function trafficBlocked(x,z,yaw,w,l){return units.some(o=>(o.type==='family'||o.type==='build')&&near(o,x,z,yaw,w,l))}
+  function seatGear(o){
+    if(o.type!=='seat')return;
+    const single=o.kind==='npc-seat1';
+    if(!o.gear)o.gear=add(single?'seat1-empty':'prop-chairs',o.homeX,o.homeZ,single?o.baseH:2.15,{type:'prop',radius:1.2});
+    o.gear.hidden=false;
+    if(single){o.seatStanding=true;o.seatRise=0;o.seatReturn=0;}
+  }
+  function crushGear(x,z,yaw,r,byPlayer){
+    for(const o of units){
+      if(o.type!=='prop'||o.hidden||o.broken||!near(o,x,z,yaw,r.halfW,r.halfL))continue;
+      if(o.ghostChair){
+        o.broken=true;o.image='ghost-chair';o.h=.28;o.width=1.14;o.y=.019;
+        if(byPlayer)notice('Rental chair knocked over');
+        continue;
+      }
+      o.broken=true;o.image=o.kind==='prop-tent'?'gear-tent':o.kind==='seat1-empty'?'seat1-empty':'gear-umbrella';
+      o.h=.39;o.width=2.45;o.y=.019;
+      if(byPlayer)notice(o.kind==='prop-tent'?'Canopy collapsed':'Beach gear knocked over');
+    }
+  }
+  function playerContact(x,z,yaw,r,v){
+    crushGear(x,z,yaw,r,true);
+    // Non-graphic contact reactions for standalone adult characters.
+    for(const o of units){
+      if(o.type==='swim'||o.type==='prop'||o.type==='sleeper'||o.type==='security'||!near(o,x,z,yaw,r.halfW,r.halfL))continue;
+      const side=(o.x-x)*Math.cos(yaw)+(o.z-z)*Math.sin(yaw);
+      const sign=side<-.1?-1:1;
+      const move=r.halfW+o.radius+.8;
+      let outX=clamp(x+Math.cos(yaw)*sign*move,.65,28.4),outZ=clamp(z+Math.sin(yaw)*sign*move,-147,62);
+      if(near({x:outX,z:outZ,radius:o.radius},x,z,yaw,r.halfW,r.halfL)){outX=clamp(x-Math.cos(yaw)*sign*move,.65,28.4);outZ=clamp(z-Math.sin(yaw)*sign*move,-147,62)}
+      if(o.type==='family'||o.type==='build'){
+        // Family groups always clear the path instead of receiving an impact.
+        o.x=outX;o.z=outZ;o.panic=4;o.escapeX=clamp(x+(x>21?-1:1)*7,.8,28.2);o.escapeZ=outZ;continue;
+      }
+      if(o.immune>0)continue;
+      seatGear(o);o.hit=5.2;o.immune=7.1;o.hitFromX=o.x;o.hitFromZ=o.z;
+      // Set the prone footprint just beside the vehicle rather than leaving it obscured beneath it.
+      o.hitToX=outX;o.hitToZ=outZ;o.hitYaw=yaw;o.panic=5.5;
+      o.escapeX=clamp(x+(x>21?-1:1)*7,.8,28.2);o.escapeZ=outZ;
+      notice(o.type==='activity'?'Leash inspection interrupted!':'Beachgoer knocked down!');
+    }
+  }
+  function crush(x,z,yaw,r,byPlayer){
+    for(const c of castles){
+      if(c.stage>=2||!near(c,x,z,yaw,r.halfW,r.halfL))continue;
+      if(units.some(o=>o.type!=='swim'&&o.type!=='prop'&&Math.hypot(o.x-c.x,o.z-c.z)<2.5))continue;
+      c.stage++;c.image=c.stage===1?'castle-damaged':'castle-flat';c.h=c.stage===1?.36:.12;
+      c.width=.97;c.hitAt=elapsed;
+      if(byPlayer)notice(c.stage===1?'Sandcastle crumbled!':'Sandcastle flattened!');
+    }
+  }
+  function update(dt,{player:p,role,yaw,v,state,camera,playerVulnerable=false,onPlayerHit}){
+    if(state==='pick'||state==='paused')dt=0;
+    elapsed+=dt;
+    const threats=traffic.map(o=>({source:o,x:o.x,z:o.z,v:o.v,yaw:o.dir===1?0:Math.PI,w:o.halfW}));
+    if(role!=='beachgoer'&&state==='play'&&Math.abs(v)>.45)threats.push({source:'driver',x:p.x,z:p.z,yaw,v:Math.abs(v),w:roles[role].halfW});
+    const viewX=camera.position.x-p.x,viewZ=camera.position.z-p.z,viewLen=Math.hypot(viewX,viewZ)||1;
+    const rightX=viewZ/viewLen,rightZ=-viewX/viewLen;
+    // Four-direction sprite selection with a deadband: never show a front-facing
+    // pose for somebody walking away from the camera, and don't flicker at angle boundaries.
+    function face(o,dx,dz){
+      const d=Math.hypot(dx,dz);
+      if(d>.001){o.headingX=dx/d;o.headingZ=dz/d}
+      if(!o.headingX&&!o.headingZ)return;
+      const camX=camera.position.x-o.x,camZ=camera.position.z-o.z,camLen=Math.hypot(camX,camZ)||1;
+      const dot=(o.headingX*camX+o.headingZ*camZ)/camLen;
+      const horizontal=o.headingX*rightX+o.headingZ*rightZ;
+      if(Math.abs(horizontal)>.16)o.sideFlip=horizontal<0;
+      if(o.look==='front'&&dot>.54)o.look='front';
+      else if(o.look==='back'&&dot<-.54)o.look='back';
+      else o.look=dot>.76?'front':dot<-.76?'back':'side';
+      o.flip=o.sideFlip;
+    }
+    function frame(cycle,phase,fallback){let k=cycle+'-'+(Math.floor(phase)%4+4)%4;return textures[k]?k:fallback}
+    function adult(o){return Number(o.kind.match(/^npc-walk([1-6])$/)?.[1]||0)}
+    function directed(o,cycle,phase,fallback){
+      const variant=o.look==='side'?cycle:cycle+'-'+o.look;
+      if(cycles.includes(variant)){o.flip=o.look==='side'?o.sideFlip:false;return frame(variant,phase,fallback)}
+      o.flip=o.sideFlip;return frame(cycle,phase,fallback);
+    }
+    function gait(o,phase){
+      const a=adult(o);
+      if(o.type==='build'){o.h=1.78;return directed(o,o.panic>0?'builder-run':'builder-walk',phase,'npc-build')}
+      if(o.type==='family'){o.h=o.baseH;const c=o.familyCycle||'family';return directed(o,c==='family'&&o.panic>0?'carry':c,phase,o.kind)}
+      if(o.type==='fish'){o.h=o.castFishing?2.02:2.16;return directed(o,o.castFishing?'fisher2-walk':'fisher',phase,o.kind)}
+      if(o.type==='seat'){o.h=1.76;return directed(o,o.kind==='npc-seat1'?'seat1-walk':'seat2-walk',phase,o.kind)}
+      o.h=o.baseH;
+      return directed(o,'walk'+(a||2),phase,o.kind);
+    }
+    function newRoute(o){
+      let x,z;
+      for(let k=0;k<6;k++){
+        x=clamp(o.homeX+rng(-3.2,3.2),1.4,27.7);z=clamp(o.homeZ+rng(-7,7),-147,61);
+        if(o.familyCycle&&o.familyCycle!=='family'){x=clamp(o.homeX+(o.x>o.homeX?-3.1:3.1),1.4,27.7);z=o.homeZ+rng(-.5,.5)}
+        if(Math.hypot(x-o.x,z-o.z)>2)break;
+      }
+      o.route={x,z};o.routeWait=null;
+    }
+    for(const o of units){
+      // A paused simulation retains the current animation frame rather than
+      // switching to a mismatched still image.
+      if(dt<=0){if(!o.ground?.visible)display(o);continue}
+      o.immune=Math.max(0,o.immune-dt);
+      if(o.type==='sleeper'||o.type==='security'){display(o);continue}
+      if(o.ghostChair){
+        o.image=o.broken||camera.position.x<=o.x?'ghost-chair':'ghost-chair-back';
+        display(o);continue;
+      }
+      const mobile=['walk','family','build','fish','seat'].includes(o.type);
+      if(o.line)o.line.visible=false;
+      if(o.hit>0){
+        o.hit=Math.max(0,o.hit-dt);
+        const age=5.2-o.hit,fall=Math.min(1,age/.14),recover=o.hit<.34;
+        o.x=T.MathUtils.lerp(o.hitFromX,o.hitToX,fall);
+        o.z=T.MathUtils.lerp(o.hitFromZ,o.hitToZ,fall);
+        face(o,o.hitToX-o.hitFromX,o.hitToZ-o.hitFromZ);
+        o.h=o.baseH;o.width=undefined;o.y=.018;
+        const inspection=o.type==='activity',a=adult(o),same=inspection?o.kind:gait(o,1);
+        if(!recover){
+          // A real horizontal plane, not a squashed upright billboard. Every adult
+          // has a clearly visible ground footprint, even if new art lacks a prone pose.
+          if(!o.ground){
+            o.ground=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({transparent:true,alphaTest:.05,toneMapped:false,depthWrite:true,side:T.DoubleSide}));
+            group.add(o.ground);
+          }
+          const prone=a>=1&&a<=3&&textures['flat-person'+a],tex=prone||textures[same]||textures[o.kind];
+          if(tex){
+            const ratio=tex.image.width/tex.image.height;
+            o.ground.material.map=tex;o.ground.material.needsUpdate=true;
+            o.ground.position.set(o.x,.037,o.z);
+            o.ground.rotation.set(-Math.PI/2,0,prone?-o.hitYaw:-o.hitYaw+Math.PI/2);
+            o.ground.scale.set(inspection?3.0:prone?2.0:1.87*ratio,inspection?3.0/ratio:prone?2.0/ratio:1.87,1);
+            o.ground.visible=true;o.sprite.visible=false;if(o.shadow)o.shadow.visible=false;
+            // A brief, small, stylized adult-only mark. No wounds or gore.
+            if(!inspection&&!o.impactMark){
+              o.impactMark=new T.Mesh(new T.CircleGeometry(1,24),new T.MeshBasicMaterial({color:0x9c3737,transparent:true,opacity:.24,depthWrite:false}));
+              o.impactMark.rotation.x=-Math.PI/2;group.add(o.impactMark);
+            }
+            if(!inspection){o.impactMark.position.set(o.x+.22,.028,o.z+.14);o.impactMark.scale.set(.30,.19,1);
+            o.impactMark.material.opacity=.22*Math.max(0,1-age/2.9);o.impactMark.visible=age<2.9;}
+          }
+        }else{
+          if(o.ground)o.ground.visible=false;if(o.impactMark)o.impactMark.visible=false;
+          o.image=inspection?o.kind:a>=1&&a<=3?frame('stumble'+a,3,o.kind):same;
+          o.h=o.baseH*(.45+.55*(1-o.hit/.34));display(o);
+        }
+        continue;
+      }
+      if(o.ground)o.ground.visible=false;if(o.impactMark)o.impactMark.visible=false;
+      o.mat.rotation=0;o.sprite.center.set(.5,0);
+      if(o.type==='activity'){
+        if(state==='play'){
+          const close=Math.hypot(o.x-p.x,o.z-p.z)<8.5||traffic.some(q=>Math.hypot(o.x-q.x,o.z-q.z)<6.5);
+          if(close&&!o.barked){o.barked=true;bark?.();}
+          if(!close&&Math.hypot(o.x-p.x,o.z-p.z)>14)o.barked=false;
+        }
+        display(o);continue;
+      }
+      if(o.type==='prop'){display(o);continue}
+      o.width=undefined;
+      if(o.type==='swim'){
+        const oldX=o.x,oldZ=o.z,stroke=o.waterActivity==='stroke';
+        o.x=clamp(o.homeX+Math.sin(elapsed*o.rate+o.phase)*o.amplitudeX,-13.5,-1.15);
+        o.z=clamp(o.homeZ+Math.sin(elapsed*o.rate*o.waterDirection+o.phase+1.8)*o.amplitudeZ,-148,63);
+        o.y=.025+Math.sin(elapsed*1.9+o.phase)*.06;
+        if(stroke){o.step+=dt*4.1;face(o,o.x-oldX,o.z-oldZ);o.flip=o.sideFlip;o.image=frame(o.swimType,o.step,o.kind)}
+        else{o.image=o.kind;o.flip=false}
+        o.h=o.baseH;display(o);continue;
+      }
+      const wasPanic=o.panic>0;
+      let threat=null,closest=Infinity;
+      if(mobile)for(const t of threats){
+        const dx=o.x-t.x,dz=o.z-t.z,d=Math.hypot(dx,dz);
+        const familyProtected=o.type==='build'||o.type==='family';
+        // Individual adults react at different distances, while families clear the corridor early.
+        const reaction=familyProtected?11.5:t.source==='driver'?(o.reactDistance??=rng(1.4,5.8)):9;
+        if(d<reaction&&Math.abs(dx)<5.4&&d<closest){closest=d;threat=t}
+      }
+      if(threat){
+        if(!wasPanic||o.evadeSource!==threat.source||(closest<2.6&&Math.hypot(o.x-(o.escapeX??o.x),o.z-(o.escapeZ??o.z))<.4)){
+          o.evadeSource=threat.source;
+          o.escapeX=clamp(threat.x+(threat.x>21?-1:1)*7.3,.85,28.2);
+          if(o.escapeX<1.8)o.escapeX=8.5;
+          o.escapeZ=clamp(o.z+(o.z>threat.z?1:-1)*1.1,-147,62);
+        }
+        o.panic=3.4;
+      }else o.panic=Math.max(0,o.panic-dt);
+      if(wasPanic&&o.panic===0){o.route=null;o.evadeSource=null}
+      let destX=o.homeX,destZ=o.homeZ,speed=.72;
+      const wanders=o.type==='walk'||o.type==='family'||o.type==='seat'&&o.gear?.broken;
+      if(wanders&&!o.panic){
+        if(!o.route)newRoute(o);
+        if(Math.hypot(o.x-o.route.x,o.z-o.route.z)<.10){
+          if(o.routeWait===null)o.routeWait=rng(.4,1.3);
+          o.routeWait-=dt;if(o.routeWait<=0)newRoute(o);
+        }
+        destX=o.route.x;destZ=o.route.z;speed=o.type==='family'?.97:1.20;
+      }
+      if(o.panic>0){destX=o.escapeX??o.x;destZ=o.escapeZ??o.z;speed=o.type==='fish'?2.05:o.type==='family'||o.type==='build'?3.25:2.48}
+      if(mobile){
+        const dx=destX-o.x,dz=destZ-o.z,d=Math.hypot(dx,dz),step=Math.min(d,dt*speed);
+        const moving=d>.075&&step>.0001;
+        if(moving){
+          // Keep the same single-chair beach setup and ease through three
+          // matching stand-up poses before switching to her walking cycle.
+          if(o.kind==='npc-seat1'&&!o.seatStanding&&Math.hypot(o.x-o.homeX,o.z-o.homeZ)<.15){
+            o.seatRise=(o.seatRise||0)+dt;
+            if(o.seatRise<.48){
+              o.image='seat1-rise-'+Math.min(3,1+Math.floor(o.seatRise/.16));
+              o.h=o.baseH;o.y=.018;o.flip=false;
+              if(o.gear)o.gear.hidden=true;
+              display(o);continue;
+            }
+          }
+          seatGear(o);o.x+=dx/d*step;o.z+=dz/d*step;
+          o.step+=step*(o.panic>0?3.3:4.15);face(o,dx,dz);
+          o.y=.018+Math.abs(Math.sin(o.step*Math.PI/2))*(o.panic>0?.024:.012);
+          o.image=gait(o,o.step);
+        }else{
+          o.y=.018;face(o,0,0);
+          if(wanders||o.panic>0){
+            // Hold a consistent pose from the same set while standing still.
+            o.image=gait(o,1);
+          }else{
+            o.image=o.kind;o.h=o.baseH;o.flip=false;
+            if(o.type==='seat'&&o.gear&&!o.gear.broken)o.gear.hidden=true;
+            if(o.kind==='npc-seat1'&&o.seatStanding&&!o.gear?.broken){
+              o.seatReturn=(o.seatReturn||0)+dt;
+              if(o.seatReturn<.48)o.image='seat1-rise-'+Math.max(1,3-Math.floor(o.seatReturn/.16));
+              else{o.seatStanding=false;o.seatReturn=0;o.seatRise=0;}
+            }
+          }
+        }
+      }
+      if(o.castFishing&&!o.panic&&Math.hypot(o.x-o.homeX,o.z-o.homeZ)<.10){
+        // Real line geometry from the rod's visible tip to the surf, with a gentle sag.
+        o.image='fishing-cast-'+(Math.floor(elapsed*.85)%4);
+        o.flip=rightX<0;o.h=2.06;o.sprite.center.set(o.flip?.28:.72,0);
+        if(!o.line){
+          o.line=new T.Line(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(new Float32Array(18),3)),new T.LineBasicMaterial({color:0x454b46,transparent:true,opacity:.77,depthWrite:false}));
+          o.line.frustumCulled=false;group.add(o.line);
+        }
+        const a=o.line.geometry.attributes.position,d=o.flip?1:-1,rx=rightX*d,rz=rightZ*d;
+        const tipX=o.x+rx*1.42,tipZ=o.z+rz*1.42,tipY=1.84;
+        for(let j=0;j<6;j++){const u=j/5;a.setXYZ(j,T.MathUtils.lerp(tipX,-5.5,u),T.MathUtils.lerp(tipY,.08,u)-Math.sin(u*Math.PI)*.13,T.MathUtils.lerp(tipZ,o.z+.4,u))}
+        a.needsUpdate=true;o.line.visible=true;
+      }
+      display(o);
+    }
+    if(role==='beachgoer'){
+      const tick=state==='play'?dt:0;
+      spawnTimer-=tick;
+      if(spawnTimer<=0&&traffic.length<3){
+        // Refill passing traffic every few seconds, alternating approaches.
+        // Keep the active convoy small so the beach is not gridlocked.
+        const dir=nextDirection;
+        if(!traffic.some(q=>q.dir===dir&&(q.z-p.z)*dir>12)){spawnTimer=rng(3.5,5.0);spawn(p,dir,rng(22,31));nextDirection=-dir}
+        else{nextDirection=-dir;spawnTimer=1.2}
+      }
+      for(let i=traffic.length-1;i>=0;i--){
+        const o=traffic[i],r=roles[o.role],heading=o.dir===1?0:Math.PI;
+        const ahead=(o.z-p.z)*o.dir, lateral=Math.abs(o.x-p.x);
+        // Different drivers react at different distances. Swerves are always
+        // away from the player's current path, not toward it.
+        if(tick>0&&o.react>0&&o.avoidX===null&&ahead>0&&ahead<o.react&&lateral<o.halfW+.6){
+          const sign=o.x>=p.x?1:-1;
+          o.avoidX=laneClamp(o.x+sign*2.25);
+          if(Math.abs(o.avoidX-p.x)<o.halfW+.9)o.avoidX=laneClamp(o.x-sign*2.25);
+        }
+        if(ahead<-6)o.avoidX=null;
+        const tx=o.avoidX??o.laneX;
+        let nx=laneClamp(o.x+clamp(tx-o.x,-tick*1.7,tick*1.7));
+        const nz=o.z-o.dir*o.v*tick;
+        let carAhead=traffic.some(q=>q!==o&&Math.abs(q.x-nx)<q.halfW+o.halfW+.1&&Math.abs(q.z-nz)<q.halfL+o.halfL+.4);
+        if(carAhead&&tick>0){
+          // Keep opposite-direction vehicles moving in their own lanes.
+          const alt=laneClamp(o.x+clamp((o.dir===1?laneMax:laneMin)-o.x,-tick*2.2,tick*2.2));
+          if(!traffic.some(q=>q!==o&&Math.abs(q.x-alt)<q.halfW+o.halfW+.1&&Math.abs(q.z-nz)<q.halfL+o.halfL+.4)){nx=alt;carAhead=false}
+          else nx=alt;
+        }
+        let crowded=trafficBlocked(nx,nz,heading,o.halfW+.05,o.halfL+.08);
+        // The AI yields to other NPCs. It can also ease sideways into clear sand.
+        if(tick>0&&crowded&&!carAhead){
+          const candidates=[laneClamp(o.x+tick*1.7),laneClamp(o.x-tick*1.7)];
+          for(const xx of candidates)if(!trafficBlocked(xx,nz,heading,o.halfW,o.halfL)){nx=xx;crowded=false;break}
+        }
+        const oldX=o.x,oldZ=o.z;
+        if(tick>0&&!crowded&&!carAhead){o.x=nx;o.z=nz;o.v=Math.min(o.cruiseSpeed,o.v+tick*4.5);crush(o.x,o.z,heading,r,false);crushGear(o.x,o.z,heading,r,false)}
+        else if(tick>0){o.v=Math.max(1.2,o.v-tick*3);if(!carAhead)o.x=nx}
+        // A brief hit is detected at the actual car footprint, independent of the
+        // player's movement. Recovery and invulnerability belong to the player.
+        if(tick>0&&playerVulnerable&&!o.playerContact&&Math.hypot(o.x-oldX,o.z-oldZ)>.001&&near({x:p.x,z:p.z,radius:.32},o.x,o.z,heading,o.halfW,o.halfL)){
+          o.playerContact=true;playerVulnerable=false;onPlayerHit?.(o,safeSpot(p,o));
+        }
+        if(o.z<-151||o.z>66||(o.z-p.z)*o.dir<-33||Math.abs(o.z-p.z)>85){dispose(o);traffic.splice(i,1);continue}
+        const dz=camera.position.z-o.z,dx=camera.position.x-o.x;
+        const moveX=o.x-oldX,moveZ=o.z-oldZ;
+        const viewDot=moveX*dx+moveZ*dz;
+        // Use actual longitudinal travel for the shown front/rear; a car does not suddenly
+        // turn broadside simply because it is close to the camera.
+        const side=Math.abs(dx)>Math.abs(dz)*2.2&&Math.abs(dx)>2.1;
+        const front=dz*o.dir<0;
+        let key=side?'side-'+o.role:front?'front-'+o.role:r.asset;
+        o.flip=side&&((moveX*rightX+moveZ*rightZ)<0);
+        o.width=side?r.halfL*2:r.width;o.h=r.height;display(o,key);
+      }
+    }else if(Math.abs(v)>.5&&dt>0)crush(p.x,p.z,yaw,roles[role],true);
+    for(const c of castles){if(c.stage===1&&elapsed-c.hitAt>1.1){c.image='castle-flat';c.stage=2;c.h=.09;c.width=1.05}display(c)}
+  }
+  return {reset,update,blocked,playerContact,safeSpot};
+}
