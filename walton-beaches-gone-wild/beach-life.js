@@ -244,17 +244,32 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
   // Patrols follow their own beach lanes; they never chase the walker.
   const laneMin=1.75,laneMax=5.25,lanes=[2,3.55,4.95];
   const laneClamp=x=>clamp(x,laneMin,laneMax);
+  // A consistent passing lane for each direction. Vehicles can still
+  // move laterally when safe, but opposing traffic has priority.
+  const patrolLane=dir=>dir===1?5.05:1.95;
+  function overlapAt(o,x,z,q){
+    return Math.max(0,o.halfW+q.halfW+.09-Math.abs(x-q.x))*Math.max(0,o.halfL+q.halfL+.25-Math.abs(z-q.z));
+  }
+  function carConflict(o,x,z){
+    // If vehicles have somehow already overlapped, allow a maneuver
+    // which reduces that overlap instead of freezing both forever.
+    return traffic.some(q=>q!==o&&overlapAt(o,x,z,q)>1e-6&&overlapAt(o,x,z,q)>=overlapAt(o,o.x,o.z,q)-1e-6);
+  }
+  function roomBehind(o){
+    return !traffic.some(q=>q!==o&&(q.z-o.z)*o.dir>0&&(q.z-o.z)*o.dir<o.halfL+q.halfL+2.7&&Math.abs(q.x-o.x)<q.halfW+o.halfW+.25);
+  }
   function spawn(p,dir,dist,first=false){
-    const role=nextRole(),r=roles[role];
-    const preferred=dir===1?[4.95,3.55,4.95]:[2,3.55,2];
-    let x=first?3.55:laneClamp(preferred[Math.floor(Math.random()*preferred.length)]+rng(-.20,.20));
     let z=p.z+dir*dist;
-    if(z < -152 || z > 67){dir=-dir;z=p.z+dir*dist;x=dir===1?4.95:2}
-    z=clamp(z,-152,67);const speed=rng(5.6,7.1);
+    if(z < -152 || z > 67){dir=-dir;z=p.z+dir*dist}
+    z=clamp(z,-152,67);
+    // Don't spawn the next truck immediately behind or inside a patrol.
+    if(traffic.some(q=>Math.abs(q.z-z)<(q.dir===dir?11:7)))return false;
+    const role=nextRole(),r=roles[role];
+    const laneX=patrolLane(dir),x=first?laneX:laneClamp(laneX+rng(-.12,.12)),speed=rng(5.6,7.1);
     // Some drivers notice a pedestrian early, some react too late, and others simply hold their lane.
     const n=passCount++;const react=n%3===0?0:n%3===1?rng(6.5,9):rng(1.2,2.3);
-    const o=obj(r.asset,x,z,r.height,{type:'vehicle',role,dir,v:speed,cruiseSpeed:speed,laneX:x,react,avoidX:null,width:r.width,length:r.halfL*2,halfW:r.halfW,halfL:r.halfL,playerContact:false,lateralSpeed:0,noseYaw:dir===1?0:Math.PI,viewSector:null});
-    traffic.push(o);
+    const o=obj(r.asset,x,z,r.height,{type:'vehicle',role,dir,v:speed,cruiseSpeed:speed,laneX,react,avoidX:null,width:r.width,length:r.halfL*2,halfW:r.halfW,halfL:r.halfL,playerContact:false,lateralSpeed:0,noseYaw:dir===1?0:Math.PI,viewSector:null});
+    traffic.push(o);return true;
   }
   function reset(role,p,continueLap=false){viewRole=role;viewCamera=null;if(!continueLap)flattenedSleepers.clear();populate();shuffle();spawnTimer=6.6;elapsed=0;nextDirection=1;passCount=0;if(role==='beachgoer'){spawn(p,-1,21,true);spawn(p,1,30);nextDirection=-1;spawnTimer=4.2}}
   function safeSpot(p,car){
@@ -583,7 +598,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
         // Refill passing traffic every few seconds, alternating approaches.
         // Keep the active convoy small so the beach is not gridlocked.
         const dir=nextDirection;
-        if(!traffic.some(q=>q.dir===dir&&(q.z-p.z)*dir>12)){spawnTimer=rng(3.5,5.0);spawn(p,dir,rng(22,31));nextDirection=-dir}
+        if(!traffic.some(q=>q.dir===dir&&(q.z-p.z)*dir>12)){if(spawn(p,dir,rng(22,31))){spawnTimer=rng(3.5,5.0);nextDirection=-dir}else{spawnTimer=1.1;nextDirection=-dir}}
         else{nextDirection=-dir;spawnTimer=1.2}
       }
       for(let i=traffic.length-1;i>=0;i--){
@@ -597,19 +612,16 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
           if(Math.abs(o.avoidX-p.x)<o.halfW+.9)o.avoidX=laneClamp(o.x-sign*2.25);
         }
         if(ahead<-6)o.avoidX=null;
-        const approaching=traffic.some(q=>q!==o&&q.dir!==o.dir&&(o.z-q.z)*o.dir>0&&(o.z-q.z)*o.dir<19&&Math.abs(q.x-o.x)<q.halfW+o.halfW+.65);
-        // Pass on consistent opposite lanes when another patrol is ahead.
-        // Latch the meeting lane until the other vehicle has cleared; do
-        // not immediately steer back toward the other truck mid-pass.
-        if(approaching)o.meetingLane=o.dir===1?laneMax:laneMin;
-        if(!traffic.some(q=>q!==o&&q.dir!==o.dir&&(o.z-q.z)*o.dir>-7&&(o.z-q.z)*o.dir<20))o.meetingLane=null;
+        const opponents=traffic.filter(q=>q!==o&&q.dir!==o.dir&&(o.z-q.z)*o.dir>-8&&(o.z-q.z)*o.dir<36);
+        if(opponents.length)o.meetingLane=patrolLane(o.dir);
+        else o.meetingLane=null;
         const targetX=o.meetingLane??o.avoidX??o.laneX;
         let desired=o.cruiseSpeed;
         for(const q of traffic){
-          if(q===o||Math.abs(q.x-o.x)>q.halfW+o.halfW+.45)continue;
+          if(q===o||Math.abs(q.x-o.x)>q.halfW+o.halfW+.16)continue;
           const gap=(o.z-q.z)*o.dir-o.halfL-q.halfL;
-          if(gap<-.1||gap>9)continue;
-          const safe=q.dir===o.dir?Math.max(0,q.v+gap*.65-.95):Math.max(0,gap*1.25);
+          if(gap<-.1||gap>12)continue;
+          const safe=q.dir===o.dir?Math.max(0,q.v+gap*.65-.95):Math.max(0,gap*1.6);
           desired=Math.min(desired,safe);
         }
         for(const q of units){
@@ -619,6 +631,29 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
         }
         const oldX=o.x,oldZ=o.z;
         if(tick>0){
+          const faceToFace=opponents.find(q=>{
+            const gap=(o.z-q.z)*o.dir-o.halfL-q.halfL;
+            return gap>=-o.halfL-q.halfL&&gap<2.6&&Math.abs(q.x-o.x)<q.halfW+o.halfW+.36;
+          });
+          const mayRetreat=faceToFace&&!faceToFace.reversing&&roomBehind(o)&&(!roomBehind(faceToFace)||o.dir===-1||(faceToFace.stalledFor??0)<.6);
+          if(!o.reversing&&mayRetreat&&(o.stalledFor??0)>1.1&&(o.reverseCooldown??0)<=elapsed){
+            o.reversing=true;o.reverseStartZ=o.z;o.reverseSpeed=0;o.reverseUntil=elapsed+4.6;o.v=0;o.lateralSpeed=0;
+          }
+          if(o.reversing){
+            // Back up slowly on a curved path, not a sideways translation.
+            // Give the opposite driver room to reach their passing lane.
+            const target=patrolLane(o.dir);
+            o.reverseSpeed=Math.min(1.55,(o.reverseSpeed??0)+tick*1.8);
+            const dx=clamp((target-o.x)*1.5,-o.reverseSpeed*.30,o.reverseSpeed*.30)*tick;
+            const nx=laneClamp(o.x+dx),nz=o.z+o.dir*o.reverseSpeed*tick;
+            const reverseYaw=baseHeading+Math.atan2(-(nx-o.x)*o.dir,Math.max(.0001,Math.abs(nz-o.z)));
+            if(!carConflict(o,nx,nz)&&!trafficBlocked(nx,nz,reverseYaw,o.halfW+.03,o.halfL+.04)){
+              o.x=nx;o.z=nz;o.noseYaw=baseHeading+wrapAngle(reverseYaw-baseHeading)*(1-Math.exp(-tick*8))+wrapAngle(o.noseYaw-baseHeading)*Math.exp(-tick*8);
+            }else{o.reverseSpeed=0;}
+            if(elapsed>=o.reverseUntil||(Math.abs(o.z-o.reverseStartZ)>2.8&&Math.abs(o.x-target)<.20)){
+              o.reversing=false;o.reverseCooldown=elapsed+1.7;o.reverseSpeed=0;o.stalledFor=0;
+            }
+          }else{
           // Smooth throttle/brake. Restrict lateral speed by forward speed
           // so a vehicle cannot rotate or "crab walk" while stationary.
           const accel=desired>o.v?2.0:4.4;
@@ -629,7 +664,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
           const nx=laneClamp(o.x+o.lateralSpeed*tick),nz=o.z-o.dir*o.v*tick;
           const yawTarget=baseHeading+Math.atan2((nx-o.x)*o.dir,Math.max(.0001,Math.abs(nz-o.z)));
           const proposedYaw=baseHeading+clamp(wrapAngle((o.noseYaw??baseHeading)-baseHeading)+wrapAngle(yawTarget-(o.noseYaw??baseHeading))*(1-Math.exp(-tick*8)),-.32,.32);
-          const carAhead=traffic.some(q=>q!==o&&Math.abs(q.x-nx)<q.halfW+o.halfW+.09&&Math.abs(q.z-nz)<q.halfL+o.halfL+.25);
+          const carAhead=carConflict(o,nx,nz);
           const crowded=trafficBlocked(nx,nz,proposedYaw,o.halfW+.03,o.halfL+.04);
           if(!crowded&&!carAhead){
             o.x=nx;o.z=nz;o.noseYaw=proposedYaw;
@@ -638,6 +673,8 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
             // Stop before a real obstruction, never drift sideways without
             // moving longitudinally. Resume automatically when it clears.
             o.v=Math.max(0,o.v-5.0*tick);o.lateralSpeed=0;
+          }
+          o.stalledFor=Math.abs(o.z-oldZ)<tick*.40?(o.stalledFor??0)+tick:0;
           }
         }
         const heading=o.noseYaw??baseHeading;
@@ -649,7 +686,7 @@ export function createBeachLife({T,S,roles,shadow,notice,bark}){
         if(o.z<-151||o.z>66||(o.z-p.z)*o.dir<-33||Math.abs(o.z-p.z)>85){dispose(o);traffic.splice(i,1);continue}
         const dz=camera.position.z-o.z,dx=camera.position.x-o.x;
         const moveX=o.x-oldX,moveZ=o.z-oldZ;
-        o.wheelPhase+=Math.hypot(moveX,moveZ)/(o.role==='lifeguard'?.32:.43);
+        o.wheelPhase+=(moveZ*o.dir>0?-1:1)*Math.hypot(moveX,moveZ)/(o.role==='lifeguard'?.32:.43);
         o.wheelFx.setPhase(o.wheelPhase);
         // The patrol's real travel heading determines what part of the
         // vehicle is visible. Five matching photographic angles with a
