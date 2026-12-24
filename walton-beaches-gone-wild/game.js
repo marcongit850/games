@@ -1,6 +1,6 @@
 import * as T from './three.module.min.js';
 import {createBeachLife} from './beach-life.js';
-import {addBeachSigns,addBeachWalkovers,addWelcomeSign,createSignImpact} from './beach-signs.js';
+import {addBeachSigns,addBeachWalkovers,addWelcomeSign,addOneWaltonSign,createSignImpact} from './beach-signs.js';
 const $=id=>document.getElementById(id),R=new T.WebGLRenderer({antialias:true}),S=new T.Scene,C=new T.PerspectiveCamera(58,1,.08,450);
 document.body.append(R.domElement);
 let renderScale=Math.min(devicePixelRatio,1.25);
@@ -158,6 +158,7 @@ S.add(grass);
 const privateSigns=addBeachSigns(T,S);
 addBeachWalkovers(T,S);
 const welcomeSign=addWelcomeSign(T,S);
+const oneWaltonSign=addOneWaltonSign(T,S);
 
 const tc=document.createElement('canvas');tc.width=64;tc.height=64;let tctx=tc.getContext('2d');
 let tg=tctx.createLinearGradient(0,0,64,0);tg.addColorStop(0,'rgba(100,76,53,0)');tg.addColorStop(.2,'rgba(100,76,53,.48)');tg.addColorStop(.8,'rgba(100,76,53,.48)');tg.addColorStop(1,'rgba(100,76,53,0)');tctx.fillStyle=tg;tctx.fillRect(0,0,64,64);
@@ -177,7 +178,7 @@ function playerHit(car,safe){
 const dogBark=new Audio('./assets/dog-bark.mp3');dogBark.preload='auto';dogBark.volume=.55;
 function playDogBark(){if(!dogBark.paused)return;dogBark.currentTime=0;dogBark.play().catch(()=>{});}
 const life=createBeachLife({T,S,roles,shadow:shTex,notice,bark:playDogBark});
-const signImpact=createSignImpact(T,[...privateSigns.children,welcomeSign],notice);
+const signImpact=createSignImpact(T,[...privateSigns.children,welcomeSign,oneWaltonSign],notice);
 $('cruise').onclick=()=>{if(state!=='paused'&&state!=='pick'&&playerDown<=0)cruise=!cruise};
 function reset(){
   cruise=false;playerDown=playerImmune=0;respawnPoint=null;resumeAuto=false;truck.position.set(role==='beachgoer'?3.55:3.1,0,0);yaw=cameraYaw=v=idx=marks.count=walkCycle=0;
@@ -257,7 +258,7 @@ function loop(now){
   const look=walking?4.0:7;
   C.lookAt(p.x+cx*look+cz*off,walking?.96:.90,p.z-cz*look+cx*off);
   sky.position.copy(C.position);
-  life.update(dt,{player:p,role,yaw,v,state,camera:C,playerVulnerable:walking&&playerDown<=0&&playerImmune<=0,onPlayerHit:playerHit});
+  life.update(dt,{player:p,role,yaw,v,state,camera:C,waterTime:clock.value,playerVulnerable:walking&&playerDown<=0&&playerImmune<=0,onPlayerHit:playerHit});
   photoVehicle.rotation.set(walking?0:-.06,0,0);photoVehicle.material.opacity=1;
   if(walking){
     if(playerDown>0){

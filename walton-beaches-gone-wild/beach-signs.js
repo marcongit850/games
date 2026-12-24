@@ -157,6 +157,30 @@ export function addWelcomeSign(T,scene){
 }
 
 
+// The approved One Walton Easter egg, after both chair rows and before wrap.
+export function addOneWaltonSign(T,scene){
+  const group=new T.Group();group.name='ONE WALTON';
+  group.position.set(9.8,0,-145.8);group.rotation.y=-.12;
+  const tex=new T.TextureLoader().load('./assets/one-walton-sign.webp',map=>{map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;map.needsUpdate=true});
+  const faceMat=new T.MeshBasicMaterial({map:tex,toneMapped:false});
+  const wood=new T.MeshStandardMaterial({color:0xb7a082,roughness:.94});
+  const backingMat=new T.MeshStandardMaterial({color:0x153746,roughness:.87});
+  const w=3.35,h=w*962/1635,top=2.84,y=top-h/2;group.userData.collisionWidth=w;
+  for(const x of [-w*.38,w*.38]){
+    const postHeight=top-.07;
+    const post=new T.Mesh(new T.BoxGeometry(.17,postHeight,.14),wood);
+    post.position.set(x,postHeight/2,0);group.add(post);
+  }
+  const backing=new T.Mesh(new T.BoxGeometry(w+.025,h+.025,.19),backingMat);
+  backing.position.set(0,y,0);group.add(backing);
+  for(const side of [-1,1]){
+    const face=new T.Mesh(new T.PlaneGeometry(w,h),faceMat);face.position.set(0,y,side*.102);
+    if(side===-1)face.rotation.y=Math.PI;
+    group.add(face);
+  }
+  scene.add(group);return group;
+}
+
 // Standalone signs have physical contact footprints but never stop the vehicles.
 export function createSignImpact(T,signs,notice){
   const up=new T.Vector3(0,1,0);
