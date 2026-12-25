@@ -58,13 +58,16 @@ const DATA={
 };
 const lerp=(a,b,t)=>a+(b-a)*t;
 const piece=(a,x)=>{for(let j=1;j<a.length;j++)if(x<=a[j][0]){let p=a[j-1],q=a[j];return lerp(p[1],q[1],(x-p[0])/(q[0]-p[0]||1))}return a.at(-1)[1]};
-export function makeBeachPerson(T,id='man'){
+const PHOTO_CACHE=new Map();
+export function makeBeachPerson(T,id='man',detail='full'){
  const D=DATA[id],root=new T.Group();root.name='Beachgoer '+id;
  const [base,back,right,left]=D.views,H=D.height,S=H/(base[2]-base[1]),SS=H/(right[2]-right[1]);
  const py=v=>(base[2]-v)*S,pz=u=>(right[0]-u)*SS,p=(x,v,z)=>new T.Vector3(x*S,py(v),pz(z));
  // Shared texture, downloaded only once per character.
- let photo=new T.Texture();photo.colorSpace=T.SRGBColorSpace;const ready={value:0},sampler={value:photo};
- if(typeof Image!=='undefined'){const img=new Image();img.onload=()=>{photo.image=img;photo.needsUpdate=true;photo.anisotropy=8;ready.value=1};img.src=new URL('assets/beach-person-'+id+'.webp?v=1',document.baseURI).href}
+ let shared=PHOTO_CACHE.get(id);
+ if(!shared){const photo=new T.Texture();photo.colorSpace=T.SRGBColorSpace;const ready={value:0};shared={photo,ready,sampler:{value:photo}};PHOTO_CACHE.set(id,shared);
+  if(typeof Image!=='undefined'){const img=new Image();img.onload=()=>{photo.image=img;photo.needsUpdate=true;photo.anisotropy=8;ready.value=1};img.src=new URL('assets/beach-person-'+id+'.webp?v=1',document.baseURI).href}}
+ const {ready,sampler}=shared;
  const materials={};
  function material(k){if(materials[k])return materials[k];const m=new T.MeshStandardMaterial({color:D.colors[k]??D.colors.skin,roughness:.86,metalness:0,side:T.DoubleSide});m.userData.photoKind=k;m.userData.character=id;
   const kind=k==='head'?1:k==='hat'?2:0;
@@ -119,7 +122,8 @@ export function makeBeachPerson(T,id='man'){
  }
  function smooth(a,b,x){let t=T.MathUtils.clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)}
  function bodyRows(rows,k,weights,xOffset=0,exponent=.88,N=56){
-  const R=rows.map(([v,w,b,f])=>[py(v),w*S,pz(b),pz(f)]).sort((a,b)=>a[0]-b[0]),M=R.length*5,P=[];
+  if(detail==='crowd')N=Math.max(24,Math.floor(N*.60));
+  const R=rows.map(([v,w,b,f])=>[py(v),w*S,pz(b),pz(f)]).sort((a,b)=>a[0]-b[0]),M=R.length*(detail==='crowd'?3:5),P=[];
   for(let j=0;j<=M;j++){const y=lerp(R[0][0],R.at(-1)[0],j/M),[w,b,f]=[1,2,3].map(i=>piece(R.map(q=>[q[0],q[i]]),y));
    for(let i=0;i<=N;i++){let a=2*Math.PI*i/N,ss=Math.sin(a),cc=Math.cos(a),x=xOffset+w*Math.sign(ss)*Math.pow(Math.abs(ss),exponent),z=(b+f)/2+(b-f)/2*Math.sign(cc)*Math.pow(Math.abs(cc),exponent);P.push(x,y,z)}
   }return add(P,idx(N,M),k,weights);
@@ -141,7 +145,7 @@ export function makeBeachPerson(T,id='man'){
  // Elliptical loft, with anatomy-specific widths at shoulder, elbow, calf,
  // ankle and hand rather than using a stick/cylinder model.
  function limb(points,profile,k,skeletonWeights){
-  const c=new T.CatmullRomCurve3(points,false,'centripetal'),N=36,M=64,P=[],Ts=[];
+  const c=new T.CatmullRomCurve3(points,false,'centripetal'),N=detail==='crowd'?24:36,M=detail==='crowd'?36:64,P=[],Ts=[];
   for(let j=0;j<=M;j++){let t=j/M,A=c.getPointAt(t),dir=c.getTangentAt(t).normalize(),ref=new T.Vector3(0,0,1);
    let h=ref.cross(dir).normalize(),v=dir.clone().cross(h).normalize(),rx=piece(profile.map(a=>[a[0],a[1]]),t)*S,ry=piece(profile.map(a=>[a[0],a[2]]),t)*S;
    for(let i=0;i<=N;i++){const a=2*Math.PI*i/N,Q=A.clone().addScaledVector(h,Math.cos(a)*rx).addScaledVector(v,Math.sin(a)*ry);P.push(Q.x,Q.y,Q.z);Ts.push(t)}
@@ -253,6 +257,22 @@ export function makeBeachPerson(T,id='man'){
     a.h.b.rotation.set(.10*Math.sin(f*Math.PI*2),0,0);
    }
    for(const l of legs){const q=tt*1.35+(l.s>0?0:Math.PI);l.t.b.rotation.x=.16*Math.sin(q);l.k.b.rotation.x=-.12-.095*Math.cos(q);l.f.b.rotation.x=.18;}
+  }else if(type==='sit'){
+   spine.b.rotation.x=-.10;neck.b.rotation.x=.06+.025*Math.sin(tt*.20);
+   for(const l of legs){l.t.b.rotation.set(1.62,0,l.s*.05);l.k.b.rotation.set(-1.08,0,0);l.f.b.rotation.x=-.54;}
+   for(const a of arms){a.u.b.rotation.set(.25,0,-a.s*.12);a.e.b.rotation.set(.82,0,0);a.h.b.rotation.set(-.06,0,0);}
+  }else if(type==='relax'){
+   spine.b.rotation.x=0;neck.b.rotation.x=.045;
+   for(const a of arms){a.u.b.rotation.set(-.02,0,a.s*.085);a.e.b.rotation.set(.14,0,0);a.h.b.rotation.set(0,0,0);}
+   for(const l of legs){l.t.b.rotation.set(0,0,l.s*.02);l.k.b.rotation.set(-.055,0,0);l.f.b.rotation.set(.08,0,0);}
+  }else if(type==='detect'){
+   spine.b.rotation.x=.07;neck.b.rotation.x=.23+.035*Math.sin(tt*.4);
+   arms[0].u.b.rotation.set(.23,0,.10);arms[0].e.b.rotation.set(.48,0,0);
+   arms[1].u.b.rotation.set(.10,0,-.08);arms[1].e.b.rotation.x=.17;
+  }else if(type==='board'){
+   spine.b.rotation.x=-.08;neck.b.rotation.x=-.24;
+   for(const a of arms){a.u.b.rotation.set(.38,0,a.s*.15);a.e.b.rotation.set(1.22,0,0);a.h.b.rotation.x=-.10}
+   for(const l of legs){l.t.b.rotation.x=.045*Math.sin(tt*.4);l.k.b.rotation.x=-.06;}
   }else if(type==='fish'){
    const twitch=.08*Math.sin(tt*.32),rightArm=arms[0],leftArm=arms[1];
    spine.b.rotation.y=.04*Math.sin(tt*.23);neck.b.rotation.x=.06;

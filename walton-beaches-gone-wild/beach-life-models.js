@@ -1,5 +1,5 @@
 // Solid, photo-textured models for the new beach activity studio.
-import {makeBeachPerson} from './beach-person-model.js?v=3';
+import {makeBeachPerson} from './beach-person-model.js?v=4';
 export function makeBeachDog(T){
  const root=new T.Group();root.name='Golden retriever';
  const photo=new T.Texture(),ready={value:0};photo.colorSpace=T.SRGBColorSpace;
@@ -64,15 +64,16 @@ export function makeBeachDog(T){
  function animate(t){tail.rotation.y=.30*Math.sin(t*5.3);tail.rotation.x=.045*Math.sin(t*3);root.updateMatrixWorld(true)}
  return {root,collarPoint,animate};
 }
-export function makeBeachLife(T){
+export function makeBeachLife(T,placements={}){
  const root=new T.Group();root.name='Beach activity collection';
  const groups={swimmer:new T.Group(),fisherman:new T.Group(),code:new T.Group()};
  for(const g of Object.values(groups))root.add(g);
  const swimmer=makeBeachPerson(T,'swimmer'),fisher=makeBeachPerson(T,'fisherman'),officer=makeBeachPerson(T,'code'),dog=makeBeachDog(T);
  groups.swimmer.add(swimmer.root);groups.fisherman.add(fisher.root);groups.code.add(officer.root,dog.root);
- fisher.root.position.set(1.05,0,-5.8);fisher.root.rotation.y=Math.PI/2;
- officer.root.position.set(5.5,0,6.1);officer.root.rotation.y=.30;
- dog.root.position.set(4.55,0,4.35);dog.root.rotation.y=-.62;
+ const swimX=placements.swimX??-3.8,swimZ=placements.swimZ??-1.9,fishZ=placements.fishZ??-5.8,codeX=placements.codeX??5.5,codeZ=placements.codeZ??6.1;
+ fisher.root.position.set(1.05,0,fishZ);fisher.root.rotation.y=Math.PI/2;
+ officer.root.position.set(codeX,0,codeZ);officer.root.rotation.y=placements.chairMeasure?Math.PI/2:.30;
+ dog.root.position.set(codeX-.95,0,codeZ-1.75);dog.root.rotation.y=-.62;
  const graphite=new T.MeshStandardMaterial({color:0x27383b,roughness:.58}),cork=new T.MeshStandardMaterial({color:0xbba288,roughness:.85}),metal=new T.MeshStandardMaterial({color:0x979e9a,metalness:.55,roughness:.38}),tapeMat=new T.MeshStandardMaterial({color:0xffce31,roughness:.75});
  function cylinder(parent,r1,r2,material){const mesh=new T.Mesh(new T.CylinderGeometry(r1,r2,1,12),material);mesh.castShadow=true;parent.add(mesh);return mesh}
  const shaft=cylinder(groups.fisherman,.005,.014,graphite),grip=cylinder(groups.fisherman,.024,.024,cork),reel=new T.Mesh(new T.CylinderGeometry(.035,.035,.06,16),metal);groups.fisherman.add(reel);
@@ -80,24 +81,24 @@ export function makeBeachLife(T){
  function rope(parent,color){const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(3*25),3));const line=new T.Line(geo,new T.LineBasicMaterial({color,transparent:true,opacity:.92}));line.frustumCulled=false;parent.add(line);return line}
  const fishingLine=rope(groups.fisherman,0x879a92),leash=rope(groups.code,0x29323e);
  // A real thin yellow tape runs beside the lead, from the official to the collar.
- const tape=cylinder(groups.code,.007,.007,tapeMat),caseMesh=new T.Mesh(new T.BoxGeometry(.075,.072,.042),tapeMat);groups.code.add(caseMesh);
+ const tape=cylinder(groups.code,.009,.009,tapeMat),caseMesh=new T.Mesh(new T.BoxGeometry(.075,.072,.042),tapeMat);groups.code.add(caseMesh);if(placements.chairMeasure){dog.root.visible=false;leash.visible=false}
  const bobber=new T.Mesh(new T.SphereGeometry(.055,12,10),new T.MeshStandardMaterial({color:0xf25339}));groups.fisherman.add(bobber);
  function curve(line,a,b,sag){const p=line.geometry.attributes.position;for(let i=0;i<p.count;i++){let t=i/(p.count-1),v=a.clone().lerp(b,t);v.y-=Math.sin(t*Math.PI)*sag;p.setXYZ(i,v.x,v.y,v.z)}p.needsUpdate=true}
  const hand=(person,s)=>{let bone=person.bones.find(b=>b.name==='hand'+s);return bone.localToWorld(new T.Vector3(0,-.07,-.015))};
  function animate(t){
   // Smooth forward/back swim path, with independent alternating arm strokes.
-  swimmer.root.position.set(-3.8,.025+.025*Math.sin(t*2.8),-1.9+1.2*Math.sin(t*.30));
+  swimmer.root.position.set(swimX,.025+.025*Math.sin(t*2.8),swimZ+1.2*Math.sin(t*.30));
   swimmer.root.rotation.set(-Math.PI/2+.035,0,0,'YXZ');
   // The path reverses along a gentle continuous oval instead of snapping direction.
-  swimmer.root.position.x=-3.8+.48*Math.cos(t*.30);
+  swimmer.root.position.x=swimX+.48*Math.cos(t*.30);
   swimmer.root.rotation.y=Math.atan2(.48*Math.sin(t*.30),-1.2*Math.cos(t*.30));
   swimmer.poseActivity('swim',t);
   fisher.poseActivity('fish',t);officer.poseActivity('measure',t);dog.animate(t);
   const h=hand(fisher,-1),direction=new T.Vector3(-1,.52+.08*Math.sin(t*1.1),-.045).normalize(),butt=h.clone().addScaledVector(direction,-.23),gripTop=h.clone().addScaledVector(direction,.18),tip=h.clone().addScaledVector(direction,2.55);
   segment(grip,butt,gripTop);segment(shaft,gripTop,tip);
   reel.position.copy(h).add(new T.Vector3(0,-.055,.018));reel.rotation.x=Math.PI/2;
-  bobber.position.set(-5.5,.048+.021*Math.sin(t*2),-5.96);curve(fishingLine,tip,bobber.position,.28);
-  const leadHand=hand(officer,-1),collar=dog.collarPoint.getWorldPosition(new T.Vector3());caseMesh.position.copy(leadHand);curve(leash,leadHand,collar,.12);segment(tape,leadHand.clone().add(new T.Vector3(0,.027,0)),collar.clone().add(new T.Vector3(0,.027,0)));
+  bobber.position.set(-5.5,.048+.021*Math.sin(t*2),fishZ-.16);curve(fishingLine,tip,bobber.position,.28);
+  const leadHand=hand(officer,-1),collar=placements.chairMeasure?new T.Vector3(.25,.06,codeZ):dog.collarPoint.getWorldPosition(new T.Vector3());caseMesh.position.copy(leadHand);curve(leash,leadHand,collar,.12);segment(tape,leadHand.clone().add(new T.Vector3(0,.027,0)),collar.clone().add(new T.Vector3(0,.027,0)));
  }
  const layouts={swimmer:{title:'Swimmer',description:'Freestyle catch, pull, bent-elbow recovery and flutter kicks',distance:4.5,angle:.9,pitch:.36},fisherman:{title:'Fisherman',description:'Rod held in hand, line and floating bobber',distance:7.1,angle:.25,pitch:.20},code:{title:'Code officer and dog',description:'Leash measurement, articulated officer and golden retriever',distance:4.8,angle:Math.PI+.3,pitch:.17}};
  function focus(id){return id==='swimmer'?swimmer.root.localToWorld(new T.Vector3(0,.9,0)).setY(.11):id==='fisherman'?new T.Vector3(-.8,.8,-5.8):new T.Vector3(5.04,.75,5.14)}
