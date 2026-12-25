@@ -1,0 +1,12 @@
+Walton Beaches Gone Wild - graphics comparison preview
+Scanning and daylight source assets (CC0):
+Poly Haven, Sand 03: https://polyhaven.com/a/sand_03
+Poly Haven, Damp Beach Sand 02: https://polyhaven.com/a/damp_beach_sand_02
+Poly Haven, Kloofendal 43d Clear: https://polyhaven.com/a/kloofendal_43d_clear
+Animated beachgoer: MakeHuman Community MPFB2 2.0.18, CC0 system assets, modified beach shorts.
+https://github.com/makehumancommunity/mpfb2
+https://static.makehumancommunity.org/asset_packs/makehuman_system_assets.html
+Motion retargeting: Quaternius Universal Animation Library, CC0.
+https://quaternius.com/packs/universalanimationlibrary.html
+RGBELoader r160 from Three.js; MIT. See assets/mpfb-beachgoer/NOTICE.txt for license.
+Original project vehicle and beach props reused from Walton Beaches Gone Wild V2.
