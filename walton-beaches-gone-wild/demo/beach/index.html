@@ -14,18 +14,19 @@
 <body><main>
 <header><div><div class="brand">Walton Beaches Gone Wild</div><h1>Beach studio</h1><p>Inspect the new 3D beach assets from every angle.</p></div><a href="/demo/">Vehicle studio ↗</a></header>
 <nav class="tabs" aria-label="Choose preview">
-<button data-mode="walkers" class="active">Beachgoers</button><button data-mode="equipment">Beach equipment</button><button data-mode="signs">Signs</button><button data-mode="ghosts">Ghost chairs</button><button data-mode="scene">Full scene</button>
+<button data-mode="walkers" class="active">Beachgoers</button><button data-mode="equipment">Beach equipment</button><button data-mode="signs">Signs</button><button data-mode="ghosts">Ghost chairs</button><button data-mode="life">Beach life</button><button data-mode="scene">Full scene</button>
 </nav>
 <nav id="signPicker" class="sign-picker" aria-label="Choose a sign" hidden><button data-sign="welcome" class="active">Welcome</button><button data-sign="private">Private Beach</button><button data-sign="trespass">No Trespassing</button><button data-sign="onewalton">OneWalton.com</button><button data-sign="all">All signs</button></nav>
+<nav id="lifePicker" class="sign-picker" aria-label="Choose a beach activity" hidden><button data-life="swimmer" class="active">Swimmer</button><button data-life="fisherman">Fisherman</button><button data-life="code">Code officer &amp; dog</button></nav>
 <section id="stage" class="stage" aria-label="Interactive 3D beach preview">
 <div class="name" id="title">Beachgoers<small>Photographic textures · articulated 3D bodies</small></div>
 <div class="status" id="status" role="status">Preparing the beach...</div>
 </section>
 <div class="controls">
-<div class="controlset"><button class="primary" id="play">Pause walking</button><button id="reset">Reset view</button><button id="orbit">Auto orbit</button></div>
+<div class="controlset"><button class="primary" id="play">Pause animation</button><button id="reset">Reset view</button><button id="orbit">Auto orbit</button></div>
 <div class="controlset"><button data-view="front">Front</button><button data-view="side">Side</button><button data-view="rear">Rear</button><button data-view="detail">Close-up</button></div>
 <label>Zoom <input type="range" id="zoom" min="0.65" max="1.6" step="0.05" value="1"></label>
 </div>
-<p class="foot">Drag the view to rotate, scroll or pinch to zoom. Beach asset preview 2. The original live game has not changed.</p>
-</main><script type="module" src="/beach-studio.js?v=2"></script></body>
+<p class="foot">Drag the view to rotate, scroll or pinch to zoom. Beach asset preview 3. The original live game has not changed.</p>
+</main><script type="module" src="/beach-studio.js?v=3"></script></body>
 </html>

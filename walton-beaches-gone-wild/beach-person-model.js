@@ -21,7 +21,40 @@ const DATA={
   arms:[[56,131,304],[71,185,302],[83,232,304],[107,303,310],[114,334,314],[112,363,317]],
   legs:[[34,314,310],[36,377,307],[36,441,305],[40,501,299],[43,575,300],[43,584,301]],
   feet:[[574,10,284,317],[582,14,281,332],[591,17,280,357],[601,20,281,372],[610,19,285,369],[612,1,315,321]]
+ },
+ swimmer:{
+ height:1.82,size:[1218,1292],views:[[307,7,598],[911,7,595],[301,653,1246],[911,653,1246]],
+ colors:{skin:0xb17b52,shirt:0xb17b52,shorts:0x172438,feet:0xad7956,head:0xb27f5b,hat:0x392f29},
+ head:[[7,1,304,310],[13,16,287,322],[25,24,278,334],[42,26,274,342],[56,26,278,348],[68,22,288,340],[80,17,294,332],[91,17,288,326],[100,9,293,315]],
+ torso:[[85,17,286,323],[98,42,278,326],[113,58,274,338],[133,64,273,348],[156,57,273,350],[179,49,276,351],[208,46,275,352],[236,46,272,350],[255,48,268,345],[264,24,281,332]],
+ pelvis:[[248,46,267,345],[263,52,265,354],[290,64,266,354],[325,66,271,349],[349,65,280,342],[375,20,292,316]],
+ arms:[[58,120,295],[71,175,296],[90,225,300],[100,281,311],[101,315,323],[98,348,326]],
+ legs:[[34,304,300],[37,364,296],[42,438,284],[46,498,281],[51,568,278],[51,575,280]],
+ feet:[[568,11,272,301],[577,15,270,322],[587,18,270,345],[595,19,271,355],[599,1,293,300]],
+ },
+ code:{
+ height:1.83,size:[1218,1292],views:[[294,7,608],[907,7,614],[286,653,1275],[905,653,1277]],
+ colors:{skin:0xb48669,shirt:0x192b47,shorts:0xbbaa8a,feet:0x27282a,head:0xb98c70,hat:0x17263e},
+ head:[[7,1,285,290],[15,17,269,307],[27,25,259,321],[41,28,260,337],[53,26,265,336],[66,25,269,337],[80,21,274,329],[93,14,273,317],[105,13,268,311],[112,6,282,303]],
+ torso:[[86,18,268,315],[98,42,255,317],[115,63,248,330],[137,78,245,342],[160,73,246,348],[184,60,247,348],[211,57,249,348],[242,67,248,350],[262,66,248,351],[278,55,250,341],[287,28,262,318]],
+ pelvis:[[261,58,249,349],[276,68,248,351],[307,72,248,350],[340,75,251,348],[380,73,254,334],[408,20,273,312]],
+ arms:[[78,134,275],[95,184,280],[108,232,289],[120,285,304],[123,316,315],[119,350,318]],
+ legs:[[37,325,286],[43,391,281],[47,459,268],[57,508,268],[65,569,274],[65,581,279]],
+ feet:[[556,14,252,301],[564,18,245,312],[580,22,243,328],[598,23,241,340],[608,20,243,336],[611,1,278,285]],
+ cap:[[23,21,290,338],[29,26,287,350],[35,26,289,352],[40,14,297,344]]
+ },
+ fisherman:{
+ height:1.78,size:[1254,1254],views:[[307,10,594],[938,9,591],[304,634,1223],[947,634,1223]],
+ colors:{skin:0xb6835f,shirt:0x83baa9,shorts:0xb3b1a8,feet:0x283037,head:0xb3896e,hat:0x67734d},
+ head:[[10,1,297,308],[18,16,282,321],[30,24,278,333],[45,28,276,345],[55,26,282,345],[66,25,285,348],[78,21,284,339],[91,16,283,325],[103,8,295,318]],
+ torso:[[88,17,278,316],[101,38,268,325],[120,61,263,341],[141,72,261,355],[165,64,262,357],[191,57,264,357],[220,55,263,358],[253,57,263,357],[282,60,263,357],[310,59,264,359],[318,26,279,333]],
+ pelvis:[[308,54,267,355],[326,61,267,353],[350,65,271,348],[381,65,273,340],[405,17,291,318]],
+ arms:[[67,119,290],[79,168,290],[91,234,299],[103,290,310],[105,320,318],[100,350,322]],
+ legs:[[35,342,303],[39,400,300],[42,451,284],[43,508,279],[46,566,276],[46,576,280]],
+ feet:[[553,14,267,294],[563,17,262,312],[575,23,261,343],[589,23,261,360],[594,17,263,352],[596,1,285,291]],
+ cap:[[25,20,303,346],[30,25,299,360],[35,26,301,366],[40,13,309,359]]
  }
+
 };
 const lerp=(a,b,t)=>a+(b-a)*t;
 const piece=(a,x)=>{for(let j=1;j<a.length;j++)if(x<=a[j][0]){let p=a[j-1],q=a[j];return lerp(p[1],q[1],(x-p[0])/(q[0]-p[0]||1))}return a.at(-1)[1]};
@@ -63,8 +96,8 @@ export function makeBeachPerson(T,id='man'){
  function bone(name,parent,pos){let b=new T.Bone();b.name=name;let index=bones.length;bones.push(b);origins.push(pos.clone());boneBy[name]={b,index,pos:pos.clone(),parent};
   if(parent){parent.b.add(b);b.position.copy(pos).sub(parent.pos)}else{root.add(b);b.position.copy(pos)}return boneBy[name]}
  const hip=bone('pelvis',null,p(0,D.legs[0][1],D.legs[0][2]));
- const spine=bone('spine',hip,p(0, D.torso[7][0], id==='man'?299:320));
- const neck=bone('head',spine,p(0,id==='man'?102:119,id==='man'?298:313));
+ const spine=bone('spine',hip,p(0, D.torso[7][0], id==='man'?299:id==='woman'?320:right[0]));
+ const neck=bone('head',spine,p(0,id==='man'?102:id==='woman'?119:D.torso[0][0]+12,id==='man'?298:id==='woman'?313:right[0]));
  const arms=[],legs=[];
  for(const s of [-1,1]){
   const a=D.arms.map(([x,y,z])=>p(x*s,y,z));
@@ -94,8 +127,8 @@ export function makeBeachPerson(T,id='man'){
  const full=b=>()=>[[b.index,1]];
  bodyRows(D.head,'head',full(neck),0,.93,72);
  // The cap brim is actual geometry sticking out from the forehead.
- if(id==='man'){
-  const rows=[[33,23,302,349],[37,25,298,352],[42,24,300,350],[43,12,312,343]];
+ if(id==='man'||D.cap){
+  const rows=D.cap||[[33,23,302,349],[37,25,298,352],[42,24,300,350],[43,12,312,343]];
   bodyRows(rows,'hat',full(neck),0,.6);
  }
  if(id==='woman'){
@@ -121,13 +154,13 @@ export function makeBeachPerson(T,id='man'){
   // the arm swings and avoids the visible open tube of an uncapped loft.
   const shoulderCap=a.a[0].clone();shoulderCap.x*=.70;shoulderCap.y+=.035;
   const armPoints=[shoulderCap,...a.a];
-  limb(armPoints,[[0,0.5,0.5],[.045,12,14],[.11,20,19],[.20,19,18],[.33,16,16],[.47,14,13],[.59,15,13],[.70,12,10],[.80,8,8],[.89,11,9],[.96,10,8],[1,.5,.5]],'skin',(x,y,z)=>{
+  limb(armPoints,[[0,0.5,0.5],[.045,12,14],[.11,20,19],[.20,19,18],[.33,16,16],[.47,14,13],[.59,15,13],[.70,12,10],[.80,8,8],[.89,11,9],[.96,10,8],[1,.5,.5]],id==='fisherman'?'shirt':'skin',(x,y,z)=>{
    let w=1-smooth(e.pos.y-.04,e.pos.y+.04,y),hW=1-smooth(h.pos.y-.028,h.pos.y+.025,y),attach=smooth(u.pos.y-.04,u.pos.y+.055,y);
    return [[spine.index,attach],[u.index,(1-attach)*(1-w)],[e.index,(1-attach)*w*(1-hW)],[h.index,(1-attach)*w*hW]];
   });
  }
  for(const l of legs){
-  const {s,q,t,k,f}=l,pr=id==='man'?[[0,29,33],[.16,31,27],[.28,26,24],[.43,20,20],[.50,19,20],[.63,22,20],[.77,16,15],[.91,11,10],[1,9,9]]:[[0,28,29],[.16,28,24],[.29,24,23],[.43,21,19],[.51,18,18],[.63,19,18],[.76,15,14],[.92,10,10],[1,8,8]];
+  const {s,q,t,k,f}=l,pr=id!=='woman'?[[0,29,33],[.16,31,27],[.28,26,24],[.43,20,20],[.50,19,20],[.63,22,20],[.77,16,15],[.91,11,10],[1,9,9]]:[[0,28,29],[.16,28,24],[.29,24,23],[.43,21,19],[.51,18,18],[.63,19,18],[.76,15,14],[.92,10,10],[1,8,8]];
   limb(q,pr,'skin',(x,y,z)=>{let w=1-smooth(k.pos.y-.065,k.pos.y+.065,y),fw=1-smooth(f.pos.y-.02,f.pos.y+.035,y);return [[t.index,1-w],[k.index,w*(1-fw)],[f.index,w*fw]]});
   bodyRows(D.feet,'feet',full(f),q[4].x,.67,48);
  }
@@ -167,6 +200,30 @@ export function makeBeachPerson(T,id='man'){
   root.updateMatrixWorld(true);
  }
  animate(0,false);
- return {root,animate,speed,bones,meshes,descriptor:D};
+ function poseActivity(type,time){
+  animate(0,false);
+  const tt=time*2*Math.PI;
+  if(type==='swim'){
+   spine.b.rotation.x=-.055;neck.b.rotation.x=-.15;
+   for(const a of arms){
+    let q=tt*.53+(a.s>0?0:Math.PI);
+    a.u.b.rotation.set(q,0,-a.s*(.13+.14*Math.sin(q)));
+    a.e.b.rotation.x=Math.max(0,Math.sin(q))*.85;
+    a.h.b.rotation.x=-.08;
+   }
+   for(const l of legs){const q=tt*1.35+(l.s>0?0:Math.PI);l.t.b.rotation.x=.16*Math.sin(q);l.k.b.rotation.x=-.12-.095*Math.cos(q);l.f.b.rotation.x=.18;}
+  }else if(type==='fish'){
+   const twitch=.08*Math.sin(tt*.32),rightArm=arms[0],leftArm=arms[1];
+   spine.b.rotation.y=.04*Math.sin(tt*.23);neck.b.rotation.x=.06;
+   rightArm.u.b.rotation.set(.48+twitch,0,.12);rightArm.e.b.rotation.set(.93+twitch,0,0);
+   leftArm.u.b.rotation.set(.40,0,-.17);leftArm.e.b.rotation.set(.73+.05*Math.sin(tt*.8),0,.16);
+  }else if(type==='measure'){
+   neck.b.rotation.x=.27+.045*Math.sin(tt*.38);
+   arms[0].u.b.rotation.set(.34+.12*Math.sin(tt*.38),0,.10);arms[0].e.b.rotation.x=.83;
+   arms[1].u.b.rotation.set(.16,0,-.12);arms[1].e.b.rotation.x=.36;
+  }
+  root.updateMatrixWorld(true);
+ }
+ return {root,animate,poseActivity,speed,bones,meshes,descriptor:D};
 }
 export {DATA as BEACH_PERSON_REFERENCE_DATA};
