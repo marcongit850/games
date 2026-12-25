@@ -3,13 +3,22 @@ import {createV2World} from './beach-v2-world.js?v=2';
 import {makeBeachGulls} from './beach-v2-gulls.js?v=1';
 import {createSheriffTruck} from './sheriff-prototype-model.js?v=5';
 import {createLifeguardATV} from './lifeguard-prototype-model.js?v=7';
-import {makeBeachPerson} from './beach-person-model.js?v=5';
-import {makeBeachLife} from './beach-life-models.js?v=4';
+import {makeBeachPerson} from './beach-person-model.js?v=6';
+import {makeBeachLife} from './beach-life-models.js?v=5';
 import {makeBeachProps} from './beach-prop-models.js?v=2';
 import {batchStaticMeshes} from './vehicle-batching.js';
 import {DIG_SITE,stepRide,resetRide,suspensionState,tireDepths,holeDepthAt} from './beach-hole.js';
 
 const $=id=>document.getElementById(id),clamp=T.MathUtils.clamp,PI=Math.PI,TAU=PI*2;
+// Reuse the original, user-supplied soundtrack already used in V1.
+const soundtrack=typeof Audio==='function'?new Audio('/assets/soundtrack.mp3'):null,bark=typeof Audio==='function'?new Audio('/assets/dog-bark.mp3'):null;
+let soundEnabled=true,soundStarted=false,barkEvents=0;
+if(soundtrack){soundtrack.loop=true;soundtrack.volume=.63;soundtrack.preload='auto';}
+if(bark){bark.preload='auto';bark.volume=.52;}
+function soundStatus(){for(const id of ['sound','menuSound','pauseSound']){const b=$(id);if(b){b.textContent=!soundEnabled?'Sound off':soundStarted?'Sound on':'Enable sound';b.setAttribute('aria-pressed',String(soundEnabled&&soundStarted));}}}
+function startSound(){if(!soundtrack||!soundEnabled)return;soundtrack.play().then(()=>{soundStarted=true;soundStatus()}).catch(()=>{soundStarted=false;soundStatus()});}
+function toggleSound(){if(soundEnabled&&soundStarted){soundEnabled=false;soundtrack?.pause();bark?.pause();soundStarted=false;}else{soundEnabled=true;startSound();}soundStatus();}
+function patrolBark(g,distance){barkEvents++;if(bark&&soundEnabled){bark.currentTime=0;bark.volume=Math.max(.22,.65-distance*.045);bark.play().catch(()=>{});}}
 const stage=$('stage');
 let renderer;
 try{renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})}
@@ -98,7 +107,7 @@ for(const [i,site] of castleSites.entries()){
 function updateCastleKids(center,dt){
  for(const k of castleKids){
   const near=Math.abs(center-k.z)<48;k.root.visible=k.shadow.visible=near;if(!near)continue;
-  const danger=playing&&Object.values(vehicles).some(v=>Math.abs(v.z-k.z)<8&&Math.abs(v.x-k.x)<2.25&&Math.abs(v.speed)>.5);
+  const danger=playing&&Object.values(vehicles).some(v=>v.active!==false&&Math.abs(v.z-k.z)<8&&Math.abs(v.x-k.x)<2.25&&Math.abs(v.speed)>.5);
   const tx=danger?Math.min(28,k.bx+3.1):k.bx,tz=k.bz,dx=tx-k.x,dz=tz-k.z,dist=Math.hypot(dx,dz);
   if(dist>.045){const step=Math.min(dist,dt*(danger?1.95:.85));k.x+=dx/dist*step;k.z+=dz/dist*step;k.root.position.set(k.x,0,k.z);k.root.rotation.set(0,-Math.atan2(dx,-dz),0);k.model.animate(time*(danger?1.55:1),true);}
   else if(danger){k.root.position.set(k.x,0,k.z);k.model.animate(0,false);}
@@ -150,6 +159,7 @@ vehicles.sheriff=addVehicle('sheriff',0);vehicles.code=addVehicle('code',1);vehi
 // The two opposing lanes stay near the water. Each traffic vehicle maintains
 // its own longitudinal spacing. No NPC may rotate sideways to change lanes.
 const trafficOrder=['sheriff','code','lifeguard'];
+let walkerPatrol=null,walkerNext=0,walkerSequence=0;
 let role=null,playing=false,paused=false,auto=false,time=0,lap=0,player={x:3.6,z:ZSTART,yaw:0,speed:0,wheel:0,steer:0},walkerCycle=0,stumble=0,toastUntil=0,lastTrack=null;
 const keys=new Set(),camPos=new T.Vector3(14,5.1,39),camLook=new T.Vector3(5.7,.8,16);
 const treadTexture=(()=>{const c=document.createElement('canvas');c.width=64;c.height=128;const ctx=c.getContext('2d');ctx.fillStyle='rgba(106,91,68,.16)';ctx.fillRect(3,0,58,128);ctx.strokeStyle='rgba(100,88,69,.65)';ctx.lineWidth=5;for(let i=-10;i<128;i+=19){ctx.beginPath();ctx.moveTo(7,i);ctx.lineTo(27,i+7);ctx.moveTo(57,i);ctx.lineTo(37,i+7);ctx.stroke()}return new T.CanvasTexture(c)})();
@@ -167,6 +177,9 @@ function tireTracks(v){
  tracks.count=trackCount;tracks.instanceMatrix.needsUpdate=true;
 }
 function refreshTraffic(){
+ walkerPatrol=null;walkerNext=time+.7;walkerSequence=Math.floor(Math.random()*3);
+ if(role==='walker'){for(const v of Object.values(vehicles)){v.speed=0;v.root.visible=false;v.shadow.visible=false;v.direction=1;v.x=LANES[1];v.yaw=0;v.active=false;resetRide(v.ride);}return;}
+ for(const v of Object.values(vehicles))v.active=true;
  let k=0;
  for(const type of trafficOrder){const v=vehicles[type];resetRide(v.ride);v.speed=0;v.wheel=0;v.steer=0;
   if(type===role){v.x=player.x;v.z=player.z;v.yaw=player.yaw;continue}
@@ -176,7 +189,7 @@ function refreshTraffic(){
 }
 function resetObjects(){
  for(const a of equipment){a.hit=false;a.tip=0;a.root.position.set(a.x,.004,a.z);a.root.rotation.set(0,a.yaw,0);a.root.scale.set(1,1,1)}
- for(const k of castleKids){k.x=k.bx;k.z=k.bz;}
+ for(const k of castleKids){k.x=k.bx;k.z=k.bz;}for(const g of activities)g.barkNear=false;
  for(const a of adults){a.hit=false;a.fall=0;a.x=a.baseX;a.z=a.baseZ;a.heading=a.baseHeading;placeAdult(a)}
 }
 function notice(msg,seconds=2.7){$('toast').textContent=msg;$('toast').hidden=false;toastUntil=time+seconds}
@@ -187,12 +200,13 @@ function resetRun(resetLap=true){
  $('toast').hidden=true;$('speed').textContent='0';$('speedUnit').textContent=role==='walker'?'MPH':'MPH';
 }
 function chooseRole(r){
- role=r;playing=true;paused=false;walker.root.visible=r==='walker';walkerShadow.visible=r==='walker';
+ startSound();role=r;playing=true;paused=false;walker.root.visible=r==='walker';walkerShadow.visible=r==='walker';
  $('picker').hidden=true;$('pauseMenu').hidden=true;$('hud').hidden=false;$('roleLabel').textContent=r==='walker'?'Beachgoer':fleet[r].label;resetRun();notice('Arrow keys or WASD · Space for auto',4);
 }
 function pause(){if(!playing)return;paused=true;keys.clear();$('pauseMenu').hidden=false}
 function resume(){if(!playing)return;paused=false;keys.clear();$('pauseMenu').hidden=true}
 function chooseAgain(){playing=false;paused=false;role=null;walker.root.visible=false;walkerShadow.visible=false;keys.clear();$('picker').hidden=false;$('hud').hidden=true;$('pauseMenu').hidden=true;refreshTraffic()}
+for(const id of ['sound','menuSound','pauseSound']){const b=$(id);if(b)b.onclick=toggleSound;}soundStatus();startSound();
 for(const b of document.querySelectorAll('[data-role]'))b.onclick=()=>chooseRole(b.dataset.role);
 $('auto').onclick=()=>setAuto(!auto);$('pause').onclick=pause;$('resume').onclick=resume;$('restart').onclick=()=>{resetRun();resume()};$('changeRole').onclick=chooseAgain;
 const map={ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d',w:'w',a:'a',s:'s',d:'d',W:'w',A:'a',S:'s',D:'d'};
@@ -225,7 +239,20 @@ function bumpObjects(v){
   if(hitRect(v,a.x,a.z,a.kind==='relax'?.44:.20)){a.hit=true;a.fall=0;}
  }
 }
+function updateWalkerTraffic(dt){
+ // Exactly one nearby patrol at a time. Cycle all three types, alternate
+ // approaches from ahead/behind and give the beachgoer a break between passes.
+ if(!walkerPatrol&&time>=walkerNext){
+  const idx=walkerSequence++,v=vehicles[trafficOrder[idx%3]],forward=Math.cos(player.yaw)>=0?1:-1,d=idx%2===0?-forward:forward;
+  v.direction=d;v.x=LANES[d===1?1:0];v.z=player.z+d*38;v.yaw=d===1?0:PI;v.speed=d===1?4.25:3.9;v.wheel=0;v.steer=0;v.active=true;v.root.visible=true;resetRide(v.ride);walkerPatrol=v;
+ }
+ const v=walkerPatrol;if(!v)return;
+ v.z-=v.direction*v.speed*dt;v.yaw=v.direction===1?0:PI;v.root.visible=true;vehiclePose(v,dt);bumpObjects(v);
+ if(stumble<=0&&hitRect(v,player.x,player.z,.12)){stumble=.8;player.speed=0;notice('Back on your feet',1.6);}
+ if((v.z-player.z)*v.direction < -32){v.active=false;v.root.visible=false;v.shadow.visible=false;v.speed=0;walkerPatrol=null;walkerNext=time+5.2;}
+}
 function updateTraffic(dt){
+ if(playing&&role==='walker'){updateWalkerTraffic(dt);return;}
  for(const type of trafficOrder){const v=vehicles[type];if(type===role&&playing)continue;
   const desired=v.direction===1?4.55:4.15;
   v.speed=T.MathUtils.lerp(v.speed,desired,1-Math.exp(-dt*1.6));
@@ -282,7 +309,7 @@ function updateAdults(dt){
   if(a.kind==='walk'){
    let tx=a.baseX+.45*Math.sin(time*.31+a.phase*TAU),tz=a.baseZ+3.9*Math.sin(time*.18+a.phase*TAU);
    let threat=null,dd=Infinity;
-   for(const type of trafficOrder){let v=vehicles[type],distZ=Math.abs(v.z-a.z),distX=Math.abs(v.x-a.x);if(distZ<8.8&&distX<2.1&&Math.abs(v.speed)>.6&&distZ<dd){threat=v;dd=distZ}}
+   for(const type of trafficOrder){let v=vehicles[type],distZ=Math.abs(v.z-a.z),distX=Math.abs(v.x-a.x);if(v.active!==false&&distZ<8.8&&distX<2.1&&Math.abs(v.speed)>.6&&distZ<dd){threat=v;dd=distZ}}
    if(threat){tx=clamp(a.x+(a.x>threat.x?2.6:-2.1),.65,27.6);tz=a.z}
    const dx=tx-a.x,dz=tz-a.z,dist=Math.hypot(dx,dz),speed=threat?1.86:a.speed,step=Math.min(dist,speed*dt);
    if(dist>.035){a.x+=dx/dist*step;a.z+=dz/dist*step;a.heading=rotateToward(a.heading,Math.atan2(dx,-dz),1-Math.exp(-dt*8));}
@@ -293,7 +320,12 @@ function updateAdults(dt){
  updateExtras(center,time);updateCastleKids(center,dt);
  const activityKeys=['swimmer','fisherman','code'];
  for(const group of activities){
-  let any=false;activityKeys.forEach((k,i)=>{const vis=Math.abs(group.centers[i]-center)<(mobile?31:45);group.life.groups[k].visible=vis;any ||= vis;});group.life.root.visible=any;if(any)group.life.animate(time)
+  let any=false;activityKeys.forEach((k,i)=>{const vis=Math.abs(group.centers[i]-center)<(mobile?31:45);group.life.groups[k].visible=vis;any ||= vis;});group.life.root.visible=any;if(any)group.life.animate(time);
+  if(playing&&group.life.owner){
+   const dogPos=group.life.dog.root.position,d=Math.hypot(player.x-dogPos.x,player.z-dogPos.z);
+   if(d<7.0&&Math.abs(player.speed)>.15&&!group.barkNear){group.barkNear=true;patrolBark(group,d);}
+   if(d>10.5)group.barkNear=false;
+  }
  }
 }
 function updateProps(dt){
@@ -329,5 +361,5 @@ function frame(now){
  }
  renderer.render(scene,camera);frames++;requestAnimationFrame(frame);
 }
-window.__waltonV2={scene,camera,world,vehicles,adults,activities,equipment,gulls,castleKids,course:{start:ZSTART,end:ZEND,width:29.5},chooseRole,pause,resume,step(dt){if(playing){time+=dt;updatePlayer(dt);updateTraffic(dt);updateAdults(dt);updateProps(dt);gulls.update(time,dt,player,playing);world.update(time,player);updateCamera(dt)}},get player(){return {...player}},get role(){return role},get lap(){return lap},get frames(){return frames}};
+window.__waltonV2={scene,camera,world,vehicles,adults,activities,equipment,gulls,castleKids,get currentPatrol(){return walkerPatrol?.role??null},get barkEvents(){return barkEvents},course:{start:ZSTART,end:ZEND,width:29.5},chooseRole,pause,resume,step(dt){if(playing){time+=dt;updatePlayer(dt);updateTraffic(dt);updateAdults(dt);updateProps(dt);gulls.update(time,dt,player,playing);world.update(time,player);updateCamera(dt)}},get player(){return {...player}},get role(){return role},get lap(){return lap},get frames(){return frames}};
 requestAnimationFrame(frame);

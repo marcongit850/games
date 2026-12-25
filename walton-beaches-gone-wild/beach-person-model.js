@@ -281,7 +281,7 @@ export function makeBeachPerson(T,id='man',detail='full'){
    }
    for(const l of legs){const q=tt*1.35+(l.s>0?0:Math.PI);l.t.b.rotation.x=.16*Math.sin(q);l.k.b.rotation.x=-.12-.095*Math.cos(q);l.f.b.rotation.x=.18;}
   }else if(type==='castle'){
-   spine.b.rotation.x=.34;neck.b.rotation.x=.26;for(const l of legs){l.t.b.rotation.set(1.52,0,l.s*.24);l.k.b.rotation.set(-1.64,0,0);l.f.b.rotation.x=.20;}for(const a of arms){a.u.b.rotation.set(.48+.12*Math.sin(tt*.5+a.s),0,-a.s*.08);a.e.b.rotation.set(.55+.16*Math.sin(tt*.5+a.s),0,0);}
+   spine.b.rotation.x=-.31;neck.b.rotation.x=.14;for(const l of legs){l.t.b.rotation.set(1.52,0,l.s*.24);l.k.b.rotation.set(-1.64,0,0);l.f.b.rotation.x=.20;}for(const a of arms){a.u.b.rotation.set(.48+.12*Math.sin(tt*.5+a.s),0,-a.s*.08);a.e.b.rotation.set(.55+.16*Math.sin(tt*.5+a.s),0,0);}
   }else if(type==='sit'){
    spine.b.rotation.x=-.10;neck.b.rotation.x=.06+.025*Math.sin(tt*.20);
    for(const l of legs){l.t.b.rotation.set(1.62,0,l.s*.05);l.k.b.rotation.set(-1.08,0,0);l.f.b.rotation.x=-.54;}
@@ -303,6 +303,8 @@ export function makeBeachPerson(T,id='man',detail='full'){
    spine.b.rotation.y=.04*Math.sin(tt*.23);neck.b.rotation.x=.06;
    rightArm.u.b.rotation.set(.48+twitch,0,.12);rightArm.e.b.rotation.set(.93+twitch,0,0);
    leftArm.u.b.rotation.set(.40,0,-.17);leftArm.e.b.rotation.set(.73+.05*Math.sin(tt*.8),0,.16);
+  }else if(type==='leash'){
+   neck.b.rotation.x=.09;arms[0].u.b.rotation.set(.39,0,.10);arms[0].e.b.rotation.set(.30+.035*Math.sin(tt*.42),0,0);arms[1].u.b.rotation.set(.04,0,-.15);arms[1].e.b.rotation.x=.10;
   }else if(type==='measure'){
    neck.b.rotation.x=.27+.045*Math.sin(tt*.38);
    arms[0].u.b.rotation.set(.34+.12*Math.sin(tt*.38),0,.10);arms[0].e.b.rotation.x=.83;
@@ -310,6 +312,20 @@ export function makeBeachPerson(T,id='man',detail='full'){
   }
   root.updateMatrixWorld(true);
  }
- return {root,animate,poseActivity,speed,bones,meshes,descriptor:D};
+ // Position a hand by solving the upper and lower arm against the actual target.
+ function reachHand(side,targetWorld){
+  const a=arms.find(a=>a.s===side);if(!a)return;
+  root.updateMatrixWorld(true);
+  const target=spine.b.worldToLocal(targetWorld.clone()).sub(a.u.b.position);
+  const upper=a.e.b.position.clone(),lower=a.h.b.position.clone(),L1=upper.length(),L2=lower.length();
+  const dir=target.clone().normalize(),dist=T.MathUtils.clamp(target.length(),Math.abs(L1-L2)+.004,L1+L2-.004);
+  const guide=new T.Vector3(side*.5,-.5,.18),bend=guide.addScaledVector(dir,-guide.dot(dir)).normalize();
+  const along=(L1*L1-L2*L2+dist*dist)/(2*dist),out=Math.sqrt(Math.max(0,L1*L1-along*along));
+  const elbow=dir.clone().multiplyScalar(along).addScaledVector(bend,out),wrist=dir.clone().multiplyScalar(dist);
+  const upQ=new T.Quaternion().setFromUnitVectors(upper.normalize(),elbow.clone().normalize());
+  const lowQ=new T.Quaternion().setFromUnitVectors(lower.normalize(),wrist.sub(elbow).normalize());
+  a.u.b.quaternion.copy(upQ);a.e.b.quaternion.copy(upQ.clone().invert().multiply(lowQ));a.h.b.rotation.set(0,0,0);root.updateMatrixWorld(true);
+ }
+ return {root,animate,poseActivity,reachHand,speed,bones,meshes,descriptor:D};
 }
 export {DATA as BEACH_PERSON_REFERENCE_DATA};

@@ -15,7 +15,7 @@
 <body>
 <div id="stage" aria-label="3D beach game"></div>
 <div class="hud" id="hud" hidden>
- <div class="top"><div class="mark glass"><img src="/assets/logo.webp" alt="Walton Beaches Gone Wild"><small id="roleLabel">Sheriff</small></div><div class="right"><button id="auto" aria-pressed="false">Auto drive</button><button id="pause">Pause</button></div></div>
+ <div class="top"><div class="mark glass"><img src="/assets/logo.webp" alt="Walton Beaches Gone Wild"><small id="roleLabel">Sheriff</small></div><div class="right"><button id="auto" aria-pressed="false">Auto drive</button><button id="sound" aria-pressed="false">Enable sound</button><button id="pause">Pause</button></div></div>
  <div class="toast" id="toast" hidden role="status"></div>
  <div class="hint" id="hint">WASD / arrows · Space to toggle auto</div>
  <div class="bottom"><div class="pad"><button data-key="a" aria-label="Steer left">◀</button><button data-key="d" aria-label="Steer right">▶</button></div><div class="speed glass"><b id="speed">0</b><small id="speedUnit">MPH</small></div><div class="pad"><button data-key="s" aria-label="Reverse">▼</button><button data-key="w" aria-label="Forward">▲</button></div></div>
@@ -26,9 +26,9 @@
   <button class="role" data-role="code"><img src="/assets/code.webp" alt=""><b>Code Compliance</b><small>Drive the beach</small></button>
   <button class="role" data-role="lifeguard"><img src="/assets/lifeguard.webp" alt=""><b>Lifeguard ATV</b><small>Drive the beach</small></button>
   <button class="role" data-role="walker"><img src="/assets/beachgoer.webp" alt=""><b>Beachgoer</b><small>Walk the shoreline</small></button>
- </div><div class="links"><a href="/">Play the original game</a><a href="/demo/">Vehicle studio</a><a href="/demo/beach/">Beach studio</a></div>
+ </div><div class="links"><button id="menuSound" aria-pressed="false" style="border:1px solid #a5c6ca;border-radius:9px;padding:6px 13px;background:#174253;color:white">Enable sound</button><a href="/">Play the original game</a><a href="/demo/">Vehicle studio</a><a href="/demo/beach/">Beach studio</a></div>
  </div></div>
-<div class="overlay" id="pauseMenu" hidden><div class="pauseBox glass"><h2>Paused</h2><p>This is the separate V2 test build. The original game is still live.</p><button class="primary" id="resume">Resume</button><button id="restart">Restart this role</button><button id="changeRole">Change role</button><a href="/">Original game</a></div></div>
-<script type="module" src="/beach-v2-game.js?v=2"></script>
+<div class="overlay" id="pauseMenu" hidden><div class="pauseBox glass"><h2>Paused</h2><p>This is the separate V2 test build. The original game is still live.</p><button class="primary" id="resume">Resume</button><button id="restart">Restart this role</button><button id="changeRole">Change role</button><button id="pauseSound" aria-pressed="false">Enable sound</button><a href="/">Original game</a></div></div>
+<script type="module" src="/beach-v2-game.js?v=3"></script>
 </body>
 </html>

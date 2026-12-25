@@ -1,5 +1,5 @@
 // Solid, photo-textured models for the new beach activity studio.
-import {makeBeachPerson} from './beach-person-model.js?v=5';
+import {makeBeachPerson} from './beach-person-model.js?v=6';
 export function makeBeachDog(T){
  const root=new T.Group();root.name='Golden retriever';
  const photo=new T.Texture(),ready={value:0};photo.colorSpace=T.SRGBColorSpace;
@@ -68,12 +68,13 @@ export function makeBeachLife(T,placements={}){
  const root=new T.Group();root.name='Beach activity collection';
  const groups={swimmer:new T.Group(),fisherman:new T.Group(),code:new T.Group()};
  for(const g of Object.values(groups))root.add(g);
- const swimmer=makeBeachPerson(T,'swimmer'),fisher=makeBeachPerson(T,'fisherman'),officer=makeBeachPerson(T,'code'),dog=makeBeachDog(T);
- groups.swimmer.add(swimmer.root);groups.fisherman.add(fisher.root);groups.code.add(officer.root,dog.root);
+ const swimmer=makeBeachPerson(T,'swimmer'),fisher=makeBeachPerson(T,'fisherman'),officer=makeBeachPerson(T,'code'),dog=makeBeachDog(T),owner=placements.chairMeasure?null:makeBeachPerson(T,'woman','crowd');
+ groups.swimmer.add(swimmer.root);groups.fisherman.add(fisher.root);groups.code.add(officer.root,dog.root);if(owner)groups.code.add(owner.root);
  const swimX=placements.swimX??-3.8,swimZ=placements.swimZ??-1.9,fishZ=placements.fishZ??-5.8,codeX=placements.codeX??5.5,codeZ=placements.codeZ??6.1;
  fisher.root.position.set(1.05,0,fishZ);fisher.root.rotation.y=Math.PI/2;
- officer.root.position.set(codeX,0,codeZ);officer.root.rotation.y=placements.chairMeasure?Math.PI/2:.30;
- dog.root.position.set(codeX-.95,0,codeZ-1.75);dog.root.rotation.y=-.62;
+ officer.root.position.set(codeX,0,codeZ);officer.root.rotation.y=placements.chairMeasure?Math.PI/2:-.92;
+ if(owner){owner.root.position.set(codeX+.85,0,codeZ+.25);owner.root.rotation.y=.06;}
+ dog.root.position.set(codeX+.86,0,codeZ-2.5);dog.root.rotation.y=-.14;
  const graphite=new T.MeshStandardMaterial({color:0x27383b,roughness:.58}),cork=new T.MeshStandardMaterial({color:0xbba288,roughness:.85}),metal=new T.MeshStandardMaterial({color:0x979e9a,metalness:.55,roughness:.38}),tapeMat=new T.MeshStandardMaterial({color:0xffce31,roughness:.75});
  function cylinder(parent,r1,r2,material){const mesh=new T.Mesh(new T.CylinderGeometry(r1,r2,1,12),material);mesh.castShadow=true;parent.add(mesh);return mesh}
  const shaft=cylinder(groups.fisherman,.005,.014,graphite),grip=cylinder(groups.fisherman,.024,.024,cork),reel=new T.Mesh(new T.CylinderGeometry(.035,.035,.06,16),metal);groups.fisherman.add(reel);
@@ -81,7 +82,9 @@ export function makeBeachLife(T,placements={}){
  function rope(parent,color){const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(3*25),3));const line=new T.Line(geo,new T.LineBasicMaterial({color,transparent:true,opacity:.92}));line.frustumCulled=false;parent.add(line);return line}
  const fishingLine=rope(groups.fisherman,0x879a92),leash=rope(groups.code,0x29323e);
  // A real thin yellow tape runs beside the lead, from the official to the collar.
- const tape=cylinder(groups.code,.009,.009,tapeMat),caseMesh=new T.Mesh(new T.BoxGeometry(.075,.072,.042),tapeMat);groups.code.add(caseMesh);if(placements.chairMeasure){dog.root.visible=false;leash.visible=false}
+ const tape=new T.Mesh(new T.BoxGeometry(.030,1,.010),tapeMat),caseMesh=new T.Mesh(new T.BoxGeometry(.085,.078,.045),tapeMat);groups.code.add(tape,caseMesh);tape.castShadow=true;
+ const leashSegments=[];if(owner){for(let i=0;i<12;i++)leashSegments.push(cylinder(groups.code,.010,.010,new T.MeshStandardMaterial({color:0x202836,roughness:.95})));}
+ leash.visible=false;dog.root.visible=!!owner;
  const bobber=new T.Mesh(new T.SphereGeometry(.055,12,10),new T.MeshStandardMaterial({color:0xf25339}));groups.fisherman.add(bobber);
  function curve(line,a,b,sag){const p=line.geometry.attributes.position;for(let i=0;i<p.count;i++){let t=i/(p.count-1),v=a.clone().lerp(b,t);v.y-=Math.sin(t*Math.PI)*sag;p.setXYZ(i,v.x,v.y,v.z)}p.needsUpdate=true}
  const hand=(person,s)=>{let bone=person.bones.find(b=>b.name==='hand'+s);return bone.localToWorld(new T.Vector3(0,-.07,-.015))};
@@ -93,14 +96,25 @@ export function makeBeachLife(T,placements={}){
   swimmer.root.position.x=swimX+.48*Math.cos(t*.30);
   swimmer.root.rotation.y=Math.atan2(.48*Math.sin(t*.30),-1.2*Math.cos(t*.30));
   swimmer.poseActivity('swim',t);
-  fisher.poseActivity('fish',t);officer.poseActivity('measure',t);dog.animate(t);
+  fisher.poseActivity('fish',t);officer.poseActivity('measure',t);if(owner){owner.poseActivity('leash',t);dog.animate(t);}
   const h=hand(fisher,-1),direction=new T.Vector3(-1,.52+.08*Math.sin(t*1.1),-.045).normalize(),butt=h.clone().addScaledVector(direction,-.23),gripTop=h.clone().addScaledVector(direction,.18),tip=h.clone().addScaledVector(direction,2.55);
   segment(grip,butt,gripTop);segment(shaft,gripTop,tip);
   reel.position.copy(h).add(new T.Vector3(0,-.055,.018));reel.rotation.x=Math.PI/2;
   bobber.position.set(-5.5,.048+.021*Math.sin(t*2),fishZ-.16);curve(fishingLine,tip,bobber.position,.28);
-  const leadHand=hand(officer,-1),collar=placements.chairMeasure?new T.Vector3(.25,.06,codeZ):dog.collarPoint.getWorldPosition(new T.Vector3());caseMesh.position.copy(leadHand);curve(leash,leadHand,collar,.12);segment(tape,leadHand.clone().add(new T.Vector3(0,.027,0)),collar.clone().add(new T.Vector3(0,.027,0)));
+  if(owner){
+   // The owner alone holds the black lead. The officer holds only a distinct
+   // yellow measuring tape, positioned next to the owner's hand and collar.
+   const leadHand=hand(owner,-1),collar=dog.collarPoint.getWorldPosition(new T.Vector3());
+   officer.reachHand(1,leadHand.clone().add(new T.Vector3(-.14,.06,-.06)));
+   const tapeHand=hand(officer,1);
+   caseMesh.position.copy(tapeHand);curve(leash,leadHand,collar,.075);
+   const sagPoint=f=>leadHand.clone().lerp(collar,f).add(new T.Vector3(0,-Math.sin(f*Math.PI)*.075,0));
+   leashSegments.forEach((m,i)=>segment(m,sagPoint(i/12),sagPoint((i+1)/12)));
+   segment(tape,tapeHand,collar.clone().add(new T.Vector3(-.035,.028,0)));
+   root.userData.leashCheck={ownerHand:leadHand.toArray(),officerHand:tapeHand.toArray(),collar:collar.toArray(),length:leadHand.distanceTo(collar)};
+  }else{const tapeHand=hand(officer,-1);caseMesh.position.copy(tapeHand);segment(tape,tapeHand,new T.Vector3(.25,.06,codeZ));}
  }
- const layouts={swimmer:{title:'Swimmer',description:'Freestyle catch, pull, bent-elbow recovery and flutter kicks',distance:4.5,angle:.9,pitch:.36},fisherman:{title:'Fisherman',description:'Rod held in hand, line and floating bobber',distance:7.1,angle:.25,pitch:.20},code:{title:'Code officer and dog',description:'Leash measurement, articulated officer and golden retriever',distance:4.8,angle:Math.PI+.3,pitch:.17}};
- function focus(id){return id==='swimmer'?swimmer.root.localToWorld(new T.Vector3(0,.9,0)).setY(.11):id==='fisherman'?new T.Vector3(-.8,.8,-5.8):new T.Vector3(5.04,.75,5.14)}
- animate(0);return {root,groups,swimmer,fisher,officer,dog,animate,layouts,focus};
+ const layouts={swimmer:{title:'Swimmer',description:'Freestyle catch, pull, bent-elbow recovery and flutter kicks',distance:4.5,angle:.9,pitch:.36},fisherman:{title:'Fisherman',description:'Rod held in hand, line and floating bobber',distance:7.1,angle:.25,pitch:.20},code:{title:'Leash inspection',description:'Dog owner holds the black leash while the officer checks its length with a yellow tape',distance:4.8,angle:Math.PI+.3,pitch:.17}};
+ function focus(id){return id==='swimmer'?swimmer.root.localToWorld(new T.Vector3(0,.9,0)).setY(.11):id==='fisherman'?new T.Vector3(-.8,.8,-5.8):new T.Vector3(codeX+.45,.80,codeZ-1.05)}
+ animate(0);return {root,groups,swimmer,fisher,officer,dog,owner,animate,layouts,focus};
 }
