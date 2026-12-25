@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<base href="/">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Sheriff Truck Prototype | Walton Beaches Gone Wild</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#e9f4f4;background:#101e24}
+body{padding:24px 26px 20px}main{max-width:1440px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-bottom:17px}
+.eyebrow{font-size:11px;letter-spacing:.16em;font-weight:850;color:#8bd2c3;text-transform:uppercase;margin-bottom:6px}
+h1{margin:0;font-size:clamp(22px,3.1vw,36px);line-height:1.12;letter-spacing:-.038em}
+p{margin:8px 0 0;color:#a9bdc2;font-size:13px}
+a{color:#a9dacf;text-decoration:none;font-size:13px;white-space:nowrap}a:hover{text-decoration:underline}
+#stage{height:clamp(365px,59vh,650px);position:relative;display:grid;grid-template-columns:1fr 1fr;gap:5px;overflow:hidden;border:1px solid #36515b;border-radius:14px;background:#102329;touch-action:none}
+#stage canvas{position:absolute;inset:0;z-index:0;width:100%!important;height:100%!important;display:block}
+.panel{position:relative;min-width:0;min-height:0;z-index:1;pointer-events:none}
+.panel+.panel{border-left:1px solid #98b6bd4a}
+.tag{position:absolute;top:14px;left:14px;display:flex;gap:8px;align-items:center;background:#0e2229d9;padding:10px 13px;border-radius:7px;font-size:13px;font-weight:700;box-shadow:0 2px 12px #0002}
+.tag small{font-size:10px;font-weight:700;letter-spacing:.04em;color:#a1c9c9}
+.dot{width:7px;height:7px;border-radius:50%;background:#a7abb1}
+.dot.live{background:#76deb2}
+#status{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);z-index:2;padding:8px 15px;border-radius:18px;background:#122a30e6;color:#f1f8f7;font-size:12px;white-space:nowrap;pointer-events:none}
+.controls{display:flex;gap:11px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:15px}
+.cluster{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+button{border:1px solid #44626c;background:#243a43;color:#eef8f7;border-radius:8px;font-size:13px;font-weight:700;padding:10px 15px;cursor:pointer;font-family:inherit;transition:background .15s}
+button:hover{background:#35545e}button.active{border-color:#6cc6b4;background:#234a47}
+button.primary{background:#7adfc0;color:#142e28;border-color:#7adfc0}button.primary:hover{background:#a3ebd6}
+.hint{font-size:12px;color:#9eb4b9;margin-top:13px;display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap}
+.error{padding:20px;background:#412830;color:#ffe5e5;border-radius:10px}
+@media(max-width:700px){body{padding:15px}header{align-items:flex-start}header>a{margin-top:4px}header p{font-size:12px}#stage{grid-template-columns:1fr;grid-template-rows:1fr 1fr;height:70vh;min-height:500px;max-height:780px;gap:3px}.panel+.panel{border-left:0;border-top:1px solid #98b6bd4a}.tag{left:8px;top:8px;padding:6px 9px;font-size:11px}.tag small{font-size:9px}#status{bottom:6px;font-size:10px;padding:5px 10px}.controls{gap:8px}button{padding:9px 11px;font-size:12px}.hint{font-size:11px}}
+</style>
+</head>
+<body><main>
+<header><div><div class="eyebrow">Walton Beaches Gone Wild</div><h1>Sheriff truck comparison</h1><p>Same beach. Same driving test. Two different ways to render the truck.</p></div><a href="./">Back to game ↗</a></header>
+<section id="stage" aria-label="Side-by-side truck views">
+<div class="panel" id="oldPanel"><div class="tag"><span class="dot"></span>Current truck <small>PHOTO SPRITE</small></div></div>
+<div class="panel" id="newPanel"><div class="tag"><span class="dot live"></span>New prototype <small>TRUE 3D</small></div></div>
+<div id="status" role="status">Loading both vehicles…</div>
+</section>
+<div class="controls">
+<div class="cluster"><button class="primary" id="drive">Drive over the hole</button><button id="reset">Reset</button><button id="steer">Steering demo</button></div>
+<div class="cluster" aria-label="Camera view"><button data-view="rear" class="active">Rear ¾</button><button data-view="side">Side</button><button data-view="front">Front ¾</button><button data-view="orbit">Auto orbit</button></div>
+</div>
+<div class="hint"><span>Drag either view to rotate both trucks. Use the driving test to compare suspension and wheels.</span><span>Experimental preview only; the live game is unchanged.</span></div>
+</main><script type="module" src="./truck-preview.js"></script></body>
+</html>
