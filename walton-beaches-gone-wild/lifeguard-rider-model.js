@@ -30,7 +30,7 @@ export function createLifeguardRider(T,parent){
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
   function insignia(){
    if(type!=='shirt')return;
-   ctx.fillStyle='#fffdf3';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold '+Math.round(h*.069)+'px Liberation Sans, Arial, Helvetica, sans-serif';ctx.fillText('LIFEGUARD',w*.25,h*.34,w*.205);
+   ctx.fillStyle='#fffdf3';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold '+Math.round(h*.082)+'px Liberation Sans, Arial, Helvetica, sans-serif';ctx.fillText('LIFEGUARD',w*.25,h*.31,w*.235);
    const x=w*.783,y=h*.31,a=h*.043,b=a*.37;ctx.fillRect(x-a*.5,y-b*.5,a,b);ctx.fillRect(x-b*.5,y-a*.5,b,a);
   }
   insignia();
@@ -55,7 +55,7 @@ export function createLifeguardRider(T,parent){
        if(alpha<.75)continue;
        // Exclude mismatched backgrounds, exposed skin and the original
        // lettering from the uniform. The same clean inscription is redrawn.
-       if(type==='shirt'&&!(r>g*1.25&&r>b*1.05&&r-b>10))continue;
+       if(type==='shirt'&&!(r>g*1.52&&r>b*1.18&&r-b>15&&g<b*1.38))continue;
        const weight=Math.pow(facing,5)*alpha;total+=weight;rr+=r*weight;gg+=g*weight;bb+=b*weight;
       }
       const q=(j*w+i)*4,soft=Math.min(1,total*4.5);
@@ -66,10 +66,10 @@ export function createLifeguardRider(T,parent){
     if(type==='shirt'){
      // Repair the original printed logo and rejected pixels using the nearby
      // shirt's red tone, preserving its torso shading.
-     for(const [cx,cy,rx,ry] of [[.25,.32,.145,.13],[.783,.29,.042,.15]]){
+     for(const [cx,cy,rx,ry] of [[.25,.295,.15,.15],[.783,.29,.042,.15]]){
        for(let j=Math.max(0,Math.floor((cy-ry)*h));j<Math.min(h,Math.ceil((cy+ry)*h));j++)for(let i=Math.max(0,Math.floor((cx-rx)*w));i<Math.min(w,Math.ceil((cx+rx)*w));i++){
          const a=Math.min(1,Math.max(0,(1-Math.max(Math.abs(i/w-cx)/rx,Math.abs(j/h-cy)/ry))*5)),q=(j*w+i)*4;
-         let r=0,g=0,b=0,n=0;for(const dy of [-1,1]){const k=(clamp(j+Math.round(dy*ry*h),0,h-1)*w+i)*4;r+=out.data[k];g+=out.data[k+1];b+=out.data[k+2];n++}
+         let r=0,g=0,b=0,n=0;for(const dy of [-1,1]){const k=(clamp(Math.round((cy+dy*ry)*h),0,h-1)*w+i)*4;r+=out.data[k];g+=out.data[k+1];b+=out.data[k+2];n++}
          out.data[q]=out.data[q]*(1-a)+a*r/n;out.data[q+1]=out.data[q+1]*(1-a)+a*g/n;out.data[q+2]=out.data[q+2]*(1-a)+a*b/n;
        }
      }

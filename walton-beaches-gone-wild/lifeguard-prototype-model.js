@@ -1,5 +1,5 @@
 import {batchStaticMeshes} from './vehicle-batching.js';
-import {createLifeguardRider} from './lifeguard-rider-model.js?v=5';
+import {createLifeguardRider} from './lifeguard-rider-model.js?v=6';
 // Original full-dimensional four-wheeler and rider. Photographic surface
 // details are from this game's existing lifeguard artwork, not a billboard.
 export function createLifeguardATV(T){
@@ -8,10 +8,35 @@ export function createLifeguardATV(T){
  const mat=(color,roughness=.65,metalness=.05)=>new T.MeshStandardMaterial({color,roughness,metalness});
  const red=new T.MeshPhysicalMaterial({color:0xba1620,roughness:.35,metalness:.06,clearcoat:.65}),dark=mat(0x222729,.63,.15),rubber=mat(0x202122,.93),tread=mat(0x343533,.94),metal=mat(0x666f72,.35,.63),black=mat(0x14191b,.75),seat=mat(0x171c21,.82),orange=mat(0xe76618,.55),yellow=mat(0xe7b422,.45),strap=mat(0x222828,.86),skin=mat(0xb87951,.8),shirt=mat(0xb51524,.8),shorts=mat(0xae2028,.83),shoe=mat(0x39393c,.85),white=mat(0xe1e2df,.65),lamp=mat(0x965332,.30);
  function ref(name,w,h,flipText=false){
-  const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');ctx.fillStyle='#676969';ctx.fillRect(0,0,w,h);
+  const scale=2,c=document.createElement('canvas');c.width=w*scale;c.height=h*scale;const ctx=c.getContext('2d',{willReadFrequently:true});ctx.fillStyle='#676969';ctx.fillRect(0,0,c.width,c.height);
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
+  // Clean white lettering from the original red body panel, preserving
+  // the panel shading, then redraw the marking at twice photo resolution.
+  function mark(rect,angle,fontSize){
+   const [x,y,rw,rh]=rect,sx=x*scale,sy=y*scale,sw=rw*scale,sh=rh*scale;
+   const old=ctx.getImageData(sx,sy,sw,sh),data=old.data,original=new Uint8ClampedArray(data),mask=new Uint8Array(sw*sh);
+   for(let j=0;j<sh;j++)for(let i=0;i<sw;i++){
+    const k=(j*sw+i)*4,r=original[k],g=original[k+1],b=original[k+2];
+    if(r>125&&g>100&&b>90&&g>r*.58&&b>r*.49)mask[j*sw+i]=1;
+   }
+   for(let j=0;j<sh;j++)for(let i=0;i<sw;i++){
+    let remove=false;for(let dy=-2;dy<=2&&!remove;dy++)for(let dx=-2;dx<=2;dx++)if(i+dx>=0&&i+dx<sw&&j+dy>=0&&j+dy<sh&&mask[(j+dy)*sw+i+dx]){remove=true;break}
+    if(!remove)continue;
+    let r=0,g=0,b=0,n=0;
+    for(let dy=-12;dy<=12;dy+=2)for(let dx=-10;dx<=10;dx+=2){const u=i+dx,v=j+dy;if(u<0||v<0||u>=sw||v>=sh||mask[v*sw+u])continue;const k=(v*sw+u)*4,R=original[k],G=original[k+1],B=original[k+2];if(R>G*1.65&&R>B*1.55){r+=R;g+=G;b+=B;n++}}
+    const k=(j*sw+i)*4;data[k]=n?r/n:176;data[k+1]=n?g/n:24;data[k+2]=n?b/n:32;
+   }
+   ctx.putImageData(old,sx,sy);
+   ctx.save();ctx.scale(scale,scale);ctx.translate(x+rw/2,y+rh/2);ctx.rotate(angle);if(flipText)ctx.scale(-1,1);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold '+fontSize+'px Liberation Sans, Arial, Helvetica, sans-serif';ctx.fillStyle='#fffdf6';ctx.fillText('LIFEGUARD',0,0,rw-9);ctx.restore();
+  }
   if(typeof Image!=='undefined'){
-   const i=new Image();i.onload=()=>{ctx.drawImage(i,0,0,w,h);if(flipText){ctx.save();ctx.translate(248,246);ctx.scale(-1,1);ctx.drawImage(i,76,246,172,48,0,0,172,48);ctx.restore()}map.needsUpdate=true};
+   const i=new Image();i.onload=()=>{
+    ctx.drawImage(i,0,0,c.width,c.height);
+    if(name==='side-lifeguard')mark([73,249,151,46],.12,25);
+    else if(name==='front-lifeguard')mark([189,370,119,26],0,22);
+    else if(name==='lifeguard')mark([194,525,209,40],0,32);
+    map.needsUpdate=true
+   };
    i.src=new URL('./assets/',document.baseURI).href+name+'.webp';
   }
   const m=new T.MeshStandardMaterial({map,emissive:0xffffff,emissiveMap:map,emissiveIntensity:.22,color:0xffffff,roughness:.62,metalness:.04,envMapIntensity:.2,side:T.DoubleSide});
