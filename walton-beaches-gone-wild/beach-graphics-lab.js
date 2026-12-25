@@ -1,5 +1,5 @@
 import * as T from './three.module.min.js';
-import {GLTFLoader} from './GLTFLoader.js';
+import {makeLabPeople} from './beach-people-lab.js?v=1';
 import {RGBELoader} from './RGBELoader.js';
 import {createSheriffTruck} from './sheriff-prototype-model.js?v=5';
 import {makeBeachProps} from './beach-prop-models.js?v=2';
@@ -243,14 +243,20 @@ const props=makeBeachProps(T);function addProp(o,x,z,yaw=0){o.position.set(x,gro
 addProp(props.sign('welcome'),10.8,2.0,0);for(const [x,z,color] of [[10.5,-5.8,'blue'],[16,-16.0,'orange'],[11.4,18,'blue'],[21,2,'blue'],[14,-32,'orange'],[17,-49,'blue'],[12,-62,'blue'],[20,36,'orange'],[16,55,'blue']]){addProp(props.umbrella(color),x,z);addProp(props.chair('portable',color),x-.3,z-.65,PI/2);addProp(props.chair('portable',color),x-.3,z+.5,PI/2);addProp(props.cooler(),x+.5,z+1.0)}
 addProp(props.towel('pink'),9,-3,.4);addProp(props.castle(),8.7,-12,.4);
 const truck=createSheriffTruck(T,'sheriff');scene.add(truck.root);truck.root.position.set(5.5,0,6);
-const people=[];let loaded=0,loadErrors=[];
-async function model(path,count,locs){try{const parts=await Promise.all(Array.from({length:count},async(_,i)=>{const r=await fetch(path+'part-'+String(i).padStart(2,'0')+'?lab=1');if(!r.ok)throw Error('Missing part');return r.arrayBuffer()}));let bytes=await new Blob(parts).arrayBuffer();if(new Uint8Array(bytes)[0]===31)bytes=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();const gltf=await new GLTFLoader().parseAsync(bytes,'/assets/');for(const loc of locs){const m=gltf.scene; m.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false}});const p={root:m,mixer:new T.AnimationMixer(m),x:loc[0],z:loc[1],dir:loc[2],phase:loc[3],speed:loc[4],home:loc[1],yaw:loc[2]>0?0:PI};const clips={};for(const c of gltf.animations)clips[c.name.toLowerCase()]=p.mixer.clipAction(c);p.action=clips.walk;p.action?.play();p.mixer.setTime(loc[3]);p.root.position.set(p.x,.035,p.z);scene.add(m);people.push(p);break;}loaded++;}catch(e){console.error(e);loadErrors.push(e.message)}}
-$('status').hidden=true;Promise.all([model('/assets/mpfb-beachgoer/',11,[[3.0,-1.8,1,.14,1.05]]),model('/assets/lab/male/',9,[[7.8,-4.6,-1,.65,.91]])]).then(()=>{if(loadErrors.length)console.warn('Some character assets were unavailable',loadErrors);});
+const crowd=makeLabPeople(scene,ground,{mobile:innerWidth<650});
+const people=crowd.people,loadErrors=crowd.errors;
+$('status').hidden=true;
+crowd.ready.then(()=>{if(loadErrors.length)console.warn('Some character assets were unavailable',loadErrors);$('people').disabled=!people.length;});
 const gulls=makeBeachGulls(T,scene,-48,45);let shoreCount=0,airCount=0;for(let i=gulls.birds.length-1;i>=0;i--){const b=gulls.birds[i],keep=b.permanent?airCount++<5:shoreCount++<5;if(!keep){scene.remove(b.root);gulls.birds.splice(i,1)}}
-let player={x:5.5,z:6,yaw:0,speed:0,wheel:0},auto=false,camMode=0,orbit=0,drag=null;const keys=new Set();
-function reset(){player={x:5.5,z:6,yaw:0,speed:0,wheel:0};auto=false;orbit=0;syncAuto()}
+let player={x:5.5,z:6,yaw:0,speed:0,wheel:0},auto=false,camMode=0,subject=-1,orbit=0,drag=null;const keys=new Set();
+function reset(){player={x:5.5,z:6,yaw:0,speed:0,wheel:0};auto=false;orbit=0;camMode=0;subject=-1;$('camera').textContent='Camera: follow';$('people').textContent='View people';$('hint').textContent='WASD / arrows · Space to toggle auto · Drag to orbit';syncAuto()}
 function syncAuto(){$('auto').setAttribute('aria-pressed',String(auto));$('auto').textContent=auto?'Auto drive ON':'Auto drive'}
-function toggle(){auto=!auto;syncAuto()}$('auto').onclick=toggle;$('reset').onclick=reset;$('camera').onclick=()=>{camMode=(camMode+1)%3;orbit=0;$('camera').textContent=['Camera: follow','Camera: side','Camera: shoreline'][camMode]};
+let jumpCamera=false;
+function toggle(){if(camMode===3){camMode=0;$('camera').textContent='Camera: follow';$('people').textContent='View people';$('hint').textContent='WASD / arrows · Space to toggle auto · Drag to orbit';}auto=!auto;syncAuto()}
+$('auto').onclick=toggle;$('reset').onclick=reset;
+$('camera').onclick=()=>{camMode=camMode===3?0:(camMode+1)%3;orbit=0;$('camera').textContent=['Camera: follow','Camera: side','Camera: shoreline'][camMode];$('people').textContent='View people';$('hint').textContent='WASD / arrows · Space to toggle auto · Drag to orbit';};
+$('people').onclick=()=>{if(!people.length)return;subject=(subject+1)%people.length;camMode=3;auto=false;player.speed=0;orbit=0;jumpCamera=true;syncAuto();$('camera').textContent='Back to driving';$('people').textContent='Next person';$('hint').textContent=people[subject].spec.name+' · '+(subject+1)+' of '+people.length+' · Drag to orbit';};
+
 const kmap={ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d'};addEventListener('keydown',e=>{const k=kmap[e.key]||e.key.toLowerCase();if(['w','s','a','d',' '].includes(k)){e.preventDefault();if(k===' '&&!e.repeat)toggle();else keys.add(k)}});addEventListener('keyup',e=>keys.delete(kmap[e.key]||e.key.toLowerCase()));addEventListener('blur',()=>keys.clear());
 for(const b of document.querySelectorAll('[data-key]')){b.addEventListener('pointerdown',e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key)});for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>keys.delete(b.dataset.key))}
 renderer.domElement.addEventListener('pointerdown',e=>{drag={x:e.clientX,o:orbit};renderer.domElement.setPointerCapture(e.pointerId)});renderer.domElement.addEventListener('pointermove',e=>{if(drag)orbit=drag.o+(e.clientX-drag.x)*.005});for(const ev of ['pointerup','pointercancel'])renderer.domElement.addEventListener(ev,()=>drag=null);
@@ -262,10 +268,22 @@ function step(dt){
  player.x=clamp(player.x-Math.sin(player.yaw)*player.speed*dt,.1,25.1);player.z-=Math.cos(player.yaw)*player.speed*dt;
  if(player.z<-39)player.z=36;if(player.z>39)player.z=-36;player.wheel+=player.speed*dt/.45;contact.value.set(player.x,player.z);heading.value=player.yaw;
  truck.root.position.set(player.x,ground(player.x,player.z)+.02,player.z);truck.root.rotation.y=player.yaw;truck.pose({wheelPhase:player.wheel,steer:steering*.33,heave:.014*Math.sin(tm*8)*Math.min(1,Math.abs(player.speed)),roll:steering*.011});
- for(const p of people){p.z+=p.speed*dt*p.dir;if(Math.abs(p.z-p.home)>8){p.dir=-p.dir;p.z=clamp(p.z,p.home-8,p.home+8)}p.root.position.set(p.x,ground(p.x,p.z)+.038,p.z);const face=p.dir>0?0:PI,delta=Math.atan2(Math.sin(face-p.yaw),Math.cos(face-p.yaw));p.yaw+=delta*(1-Math.exp(-dt*7));p.root.rotation.y=p.yaw;p.mixer.update(dt*.92)}
+ const watching=camMode===3&&people[subject]?people[subject]:null;
+ crowd.update(tm,dt,watching?{x:watching.x,z:watching.z}:player,watching?subject:-1);
  gulls.update(tm,dt,player,true);
- const yaw=player.yaw+orbit,off=camMode===0?new T.Vector3(1.1,3.15,8.5):camMode===1?new T.Vector3(7.9,2.7,2.7):new T.Vector3(-5.6,2.14,6.4);off.applyAxisAngle(new T.Vector3(0,1,0),yaw);
- desired.copy(truck.root.position).add(off);target.copy(truck.root.position).add(camMode===0?new T.Vector3(0,1.1,-8).applyAxisAngle(new T.Vector3(0,1,0),player.yaw):new T.Vector3(0,.85,-.95));camera.position.lerp(desired,frames===0?1:1-Math.exp(-dt*6));camera.lookAt(target);sun.position.set(player.x-11,20,player.z+7);sun.target.position.set(player.x+1,0,player.z-4);$('speed').textContent=Math.round(Math.abs(player.speed)*2.237);
+ if(watching){
+  const yaw=watching.yaw+.50+orbit,height=watching.height*watching.root.scale.y;
+  const swimming=watching.role==='swim',sitting=watching.role==='sit',distance=swimming?3.6:2.85;
+  const tx=watching.x+(swimming?Math.sin(watching.yaw)*height*.43:0),tz=watching.z+(swimming?Math.cos(watching.yaw)*height*.43:0);
+  target.set(tx,watching.root.position.y+(swimming?.12:sitting?.55:height*.49),tz);
+  desired.set(tx+Math.sin(yaw)*distance,watching.root.position.y+(swimming?2.5:sitting?1.12:height*.78),tz+Math.cos(yaw)*distance);
+  sun.position.set(watching.x-11,20,watching.z+7);sun.target.position.set(watching.x,0,watching.z);
+ }else{
+  const yaw=player.yaw+orbit,off=camMode===0?new T.Vector3(1.1,3.15,8.5):camMode===1?new T.Vector3(7.9,2.7,2.7):new T.Vector3(-5.6,2.14,6.4);off.applyAxisAngle(new T.Vector3(0,1,0),yaw);
+  desired.copy(truck.root.position).add(off);target.copy(truck.root.position).add(camMode===0?new T.Vector3(0,1.1,-8).applyAxisAngle(new T.Vector3(0,1,0),player.yaw):new T.Vector3(0,.85,-.95));
+  sun.position.set(player.x-11,20,player.z+7);sun.target.position.set(player.x+1,0,player.z-4);
+ }
+ camera.position.lerp(desired,frames===0||jumpCamera?1:1-Math.exp(-dt*6));jumpCamera=false;camera.lookAt(target);$('speed').textContent=Math.round(Math.abs(player.speed)*2.237);
 }
 let perfElapsed=0,perfFrames=0,stableWindows=0;
 function frame(now){const elapsed=Math.max(.001,(now-last)/1000);last=now;const dt=Math.min(.065,elapsed);
@@ -277,4 +295,4 @@ function frame(now){const elapsed=Math.max(.001,(now-last)/1000);last=now;const 
   }
  }requestAnimationFrame(frame)
 }requestAnimationFrame(frame);
-window.__waltonGraphics={scene,renderer,camera,people,get player(){return {...player}},get loaded(){return loaded},loadErrors,step,get frames(){return frames},reset};
+window.__waltonGraphics={scene,renderer,camera,people,get player(){return {...player}},get loaded(){return crowd.loaded},loadErrors,step,get frames(){return frames},reset};
