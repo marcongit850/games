@@ -28,18 +28,58 @@ export function createSheriffTruck(T,kind='sheriff'){
   // Reference photographs already present in the game's own asset library.
   // Each photo is used as a surface texture on separate 3D components,
   // never as a billboard. The original panel shading/trim is preserved.
+  // Redraw the key words inside their source livery, at twice the
+  // original texture resolution. Preserve the photo's badge, stripe,
+  // panel lines, light and reflections while making the lettering legible.
   function referencePhoto(name,w,h,mirrorLettering=false){
-    const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
-    const c=canvas.getContext('2d');c.fillStyle='#d0d4d5';c.fillRect(0,0,w,h);
+    const scale=2,canvas=document.createElement('canvas');canvas.width=w*scale;canvas.height=h*scale;
+    const c=canvas.getContext('2d',{willReadFrequently:true});c.scale(scale,scale);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+    c.fillStyle='#d0d4d5';c.fillRect(0,0,w,h);
     const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
+    function lettering(rect,words,style,fill,mirror=false){
+      const [x,y,rw,rh]=rect;
+      // Recover the paint color immediately above and below the original
+      // lettering. Smooth interpolation retains the underlying panel tone.
+      const sx=Math.round(x*scale),sy=Math.round(y*scale),sw=Math.round(rw*scale),sh=Math.round(rh*scale);
+      if(sw<2||sh<2)return;
+      const sampleY1=Math.max(0,sy-6),sampleY2=Math.min(canvas.height-1,sy+sh+5);
+      const top=c.getImageData(sx,sampleY1,sw,1).data,bot=c.getImageData(sx,sampleY2,sw,1).data;
+      const old=c.getImageData(sx,sy,sw,sh),fresh=c.createImageData(sw,sh),fallback=[199,203,205];
+      function neutral(row,q){let r=0,g=0,b=0,count=0;for(let d=-8;d<=8;d++){const k=Math.max(0,Math.min(sw-1,q+d))*4,R=row[k],G=row[k+1],B=row[k+2];if((R+G+B)/3>112&&Math.max(R,G,B)-Math.min(R,G,B)<55){r+=R;g+=G;b+=B;count++}}return count?[r/count,g/count,b/count]:fallback}
+      // Cache one estimate per column, then blend over a two-pixel margin.
+      const a=[],b=[];for(let i=0;i<sw;i++){a.push(neutral(top,i));b.push(neutral(bot,i))}
+      for(let j=0;j<sh;j++)for(let i=0;i<sw;i++){
+        const q=(j*sw+i)*4,t=j/(sh-1),edge=Math.min(1,i/2,(sw-1-i)/2,j/2,(sh-1-j)/2);
+        for(let k=0;k<3;k++)fresh.data[q+k]=old.data[q+k]+(a[i][k]*(1-t)+b[i][k]*t-old.data[q+k])*edge;
+        fresh.data[q+3]=255;
+      }
+      c.save();c.setTransform(1,0,0,1,0,0);c.putImageData(fresh,sx,sy);c.restore();
+      c.save();c.translate(x+rw/2,y+rh/2);if(mirror)c.scale(-1,1);
+      c.textAlign='center';c.textBaseline='middle';c.font=style;c.fillStyle=fill;
+      c.fillText(words,0,0,rw-3);c.restore();
+    }
     if(typeof Image!=='undefined'){
       const pic=new Image();
       pic.onload=()=>{
         c.fillStyle='#d0d4d5';c.fillRect(0,0,w,h);c.drawImage(pic,0,0,w,h);
-        // Reverse only the lettering on the opposite side, not the chassis or wheel arches.
-        if(mirrorLettering)for(const [x,y,pw,ph] of (isCode?[[242,138,233,33],[285,176,145,22],[53,109,46,17]]:[[219,139,187,35],[249,181,138,20],[52,109,44,17]])){
-          c.save();c.translate(x+pw,y);c.scale(-1,1);c.drawImage(pic,x,y,pw,ph,0,0,pw,ph);c.restore();
+        const green='#114529',navy='#102443';
+        if(name==='side-sheriff'){
+          lettering([214,137,193,36],'SHERIFF','italic bold 36px Liberation Sans, Arial, Helvetica, sans-serif',green,mirrorLettering);
+          lettering([250,182,140,19],'WALTON COUNTY','italic bold 15px Liberation Sans, Arial, Helvetica, sans-serif',green,mirrorLettering);
+        }else if(name==='side-code'){
+          lettering([242,138,234,29],'CODE COMPLIANCE','bold 27px Liberation Sans, Arial, Helvetica, sans-serif',navy,mirrorLettering);
+          lettering([291,176,147,20],'WALTON COUNTY','bold 15px Liberation Sans, Arial, Helvetica, sans-serif',navy,mirrorLettering);
+        }else if(name==='pickup'){
+          lettering([283,532,455,73],'SHERIFF','italic bold 84px Liberation Sans, Arial, Helvetica, sans-serif',green);
+          lettering([303,607,355,34],'WALTON COUNTY','bold 31px Liberation Sans, Arial, Helvetica, sans-serif',green);
+        }else if(name==='code'){
+          lettering([162,550,575,78],'CODE COMPLIANCE','bold 72px Liberation Sans, Arial, Helvetica, sans-serif',navy);
+          lettering([275,629,350,33],'WALTON COUNTY','bold 32px Liberation Sans, Arial, Helvetica, sans-serif',navy);
+        }else if(name==='front-code'){
+          lettering([226,249,184,22],'CODE','bold 20px Liberation Sans, Arial, Helvetica, sans-serif',navy);
+          lettering([226,273,184,22],'COMPLIANCE','bold 20px Liberation Sans, Arial, Helvetica, sans-serif',navy);
         }
+        if(mirrorLettering){const [x,y,pw,ph]=[52,109,45,17];c.save();c.translate(x+pw,y);c.scale(-1,1);c.drawImage(pic,x,y,pw,ph,0,0,pw,ph);c.restore()}
         map.needsUpdate=true;
       };
       pic.src=new URL('./assets/',document.baseURI).href+name+'.webp';

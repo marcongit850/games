@@ -1,4 +1,5 @@
 import {batchStaticMeshes} from './vehicle-batching.js';
+import {createLifeguardRider} from './lifeguard-rider-model.js?v=5';
 // Original full-dimensional four-wheeler and rider. Photographic surface
 // details are from this game's existing lifeguard artwork, not a billboard.
 export function createLifeguardATV(T){
@@ -144,56 +145,12 @@ export function createLifeguardATV(T){
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(ix);g.computeVertexNormals();const wheel=mesh(spin,g,wheelMat);wheel.castShadow=false;
   batchStaticMeshes(T,spin);tires.push({arm,pivot,spin,front:z<0,side:s,z});
  }
- // Seated rider with consistent identity. Four textured curved surfaces
- // for torso and head approximate the source character without a flat sprite.
- const rider=new T.Group();body.add(rider);
- function wrap(rings,pics,rects){
-  // 0=rear, 1=right side (source faces right), 2=front, 3=left side.
-  for(let k=0;k<4;k++){
-   const r=pics[k],[x1,y1,x2,y2]=rects[k],pos=[],uv=[],idx=[],n=16;
-   for(let j=0;j<rings.length;j++)for(let i=0;i<=n;i++){
-    const [y,wx,dz,zc]=rings[j],t=i/n,a=k*pi/2-pi/4+t*pi/2,xx=Math.sin(a)*wx,zz=Math.cos(a)*dz;
-    pos.push(xx,y,zc+zz);
-    let u=(Math.sin(a-k*pi/2)+.7071)/1.4142;
-    if(k===3)u=1-u;
-    const maxRadius=Math.max(...rings.map(r=>r[k%2===0?1:2]));u=.5+(u-.5)*(k%2===0?wx:dz)/maxRadius;
-    uv.push((x1+(x2-x1)*u)/r.w,1-(y2+(y1-y2)*(y-rings[0][0])/(rings.at(-1)[0]-rings[0][0]))/r.h);
-    if(j<rings.length-1&&i<n){const q=j*(n+1)+i;idx.push(q,q+1,q+n+1,q+1,q+n+2,q+n+1)}
-   }
-   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();mesh(rider,g,r.mat);
-  }
- }
- ellipsoid(rider,shorts,0,1.127,.34,.26,.145,.185);
- const torsoRings=[[1.14,.19,.113,.32],[1.20,.20,.127,.31],[1.30,.21,.139,.26],[1.42,.242,.137,.20],[1.53,.25,.125,.145],[1.59,.19,.102,.12],[1.615,.108,.096,.10]];
- wrap(torsoRings,[rear,side,front,otherSide],[[181,132,420,332],[207,80,325,236],[126,124,348,256],[207,80,325,236]]);
- ellipsoid(rider,skin,0,1.63,.075,.075,.10,.076);
- const headRings=[[1.66,.062,.063,.070],[1.71,.088,.087,.06],[1.77,.106,.100,.055],[1.83,.116,.112,.04],[1.90,.13,.117,.04],[1.96,.12,.104,.038],[2.015,.071,.070,.037],[2.027,.015,.016,.037]];
- wrap(headRings,[rear,side,front,otherSide],[[247,1,350,110],[251,2,341,110],[188,8,273,122],[251,2,341,110]]);
- // Stable bent legs and feet on actual footrests.
- for(const s of [-1,1]){
-  rod(rider,[s*.14,1.12,.31],[s*.36,.94,-.16],.105,shorts,.087);
-  ellipsoid(rider,skin,s*.36,.936,-.16,.085,.088,.088);
-  rod(rider,[s*.36,.94,-.16],[s*.43,.48,.00],.075,skin,.058);
-  ellipsoid(rider,shoe,s*.45,.465,-.12,.075,.054,.14);
-  box(rider,white,s*.45,.422,-.115,.144,.025,.26,.012);
-  // Separate padded sleeves.
-  ellipsoid(rider,shirt,s*.245,1.50,.12,.087,.13,.10);
- }
- // Arm segments reach the actual rotating handlebars; movement is not
- // accomplished by changing the reference picture.
- const arms=[];
- function limb(r1,r2,m){return mesh(rider,new T.CylinderGeometry(r2,r1,1,14),m)}
- for(const s of [-1,1]){
-  const upper=limb(.070,.058,skin),fore=limb(.058,.040,skin),elbow=ellipsoid(rider,skin,0,0,0,.060,.061,.060),hand=ellipsoid(rider,skin,0,0,0,.052,.037,.057);
-  arms.push({s,upper,fore,elbow,hand});
- }
- const axis=new T.Vector3(0,1,0);
- function placeLink(o,a,b){const aa=new T.Vector3(...a),bb=new T.Vector3(...b),d=bb.clone().sub(aa);o.position.copy(aa.add(bb).multiplyScalar(.5));o.quaternion.setFromUnitVectors(axis,d.clone().normalize());o.scale.y=d.length()}
+ // Independently modeled human rider; keep the vehicle geometry unchanged.
+ const rider=createLifeguardRider(T,body);
  batchStaticMeshes(T,body);batchStaticMeshes(T,handlebars);
  function pose({heave=0,pitch=0,roll=0,depths=[0,0,0,0],wheelPhase=0,steer=0}={}){
   body.position.y=heave;body.rotation.set(pitch,0,roll,'YXZ');handlebars.rotation.y=-steer;
-  const ss=Math.sin(-steer),cc=Math.cos(-steer);
-  for(const a of arms){const grip=[a.s*.385*cc,1.285,-.48-a.s*.385*ss],shoulder=[a.s*.255,1.48,.12],elbow=[a.s*.39,1.34,-.18];placeLink(a.upper,shoulder,elbow);placeLink(a.fore,elbow,grip);a.elbow.position.set(...elbow);a.hand.position.set(...grip)}
+  rider.pose(steer);
   for(let i=0;i<tires.length;i++){const t=tires[i];t.arm.position.y=.405-(depths[i]??0)*.98;t.pivot.rotation.y=t.front?-steer:0;t.spin.rotation.x=-wheelPhase}
  }
  pose();return {root,body,tires,pose};
