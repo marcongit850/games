@@ -204,12 +204,53 @@ export function makeBeachPerson(T,id='man'){
   animate(0,false);
   const tt=time*2*Math.PI;
   if(type==='swim'){
-   spine.b.rotation.x=-.055;neck.b.rotation.x=-.15;
+   // Freestyle is a hand path with a high-elbow catch, power phase, exit,
+   // bent-elbow recovery and fingertip entry. Solve the real two-bone arm
+   // rather than spinning the shoulder through a complete circle.
+   const phase=time*.60,roll=.18*Math.sin(phase*Math.PI*2);
+   spine.b.rotation.set(-.025,roll,0,'YXZ');
+   neck.b.rotation.set(-.095,-roll*.65,0,'YXZ');
+   const keys=[
+    // phase, hand (outside, toward head, dorsal), elbow guide
+    [0,   .015,.502,-.095, .25,.16,.075],
+    [.13, .065,.365,-.237, .22,.28,.015],
+    [.28, .075,.090,-.392, .22,.04,-.145],
+    [.43, .035,-.338,-.249,.20,-.18,-.06],
+    [.54, .060,-.495,.012, .14,-.27,.10],
+    [.66, .195,-.255,.185, .44,-.10,.14],
+    [.80, .170,.070,.235,  .44,.04,.12],
+    [.92, .040,.365,.100,  .37,.10,.12],
+    [1,   .015,.502,-.095, .25,.16,.075]
+   ];
+   function sample(phase,col){
+    let i=0;while(i<keys.length-2&&phase>=keys[i+1][0])i++;
+    const p=keys[i],q=keys[i+1],a=keys[i===0?keys.length-2:i-1],b=keys[i+2===keys.length?1:i+2];
+    const t=(phase-p[0])/(q[0]-p[0]),h=q[0]-p[0],at=i===0?a[0]-1:a[0],bt=i+2===keys.length?b[0]+1:b[0];
+    const m0=(q[col]-a[col])/(q[0]-at),m1=(b[col]-p[col])/(bt-p[0]);
+    return (2*t*t*t-3*t*t+1)*p[col]+(t*t*t-2*t*t+t)*h*m0+(-2*t*t*t+3*t*t)*q[col]+(t*t*t-t*t)*h*m1;
+   }
+   function frame(axis,normal){
+    const x=axis.clone().normalize(),z=normal.clone().addScaledVector(x,-normal.dot(x)).normalize(),y=z.clone().cross(x).normalize();
+    return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
+   }
    for(const a of arms){
-    let q=tt*.53+(a.s>0?0:Math.PI);
-    a.u.b.rotation.set(q,0,-a.s*(.13+.14*Math.sin(q)));
-    a.e.b.rotation.x=Math.max(0,Math.sin(q))*.85;
-    a.h.b.rotation.x=-.08;
+    const f=((phase+(a.s>0?.5:0))%1+1)%1;
+    const upper=a.e.pos.clone().sub(a.u.pos),lower=a.h.pos.clone().sub(a.e.pos);
+    const L1=upper.length(),L2=lower.length(),scale=(L1+L2)/.525;
+    const target=new T.Vector3(a.s*sample(f,1),sample(f,2),sample(f,3)).multiplyScalar(scale);
+    const guide=new T.Vector3(a.s*sample(f,4),sample(f,5),sample(f,6));
+    const dir=target.clone().normalize(),reach=T.MathUtils.clamp(target.length(),Math.abs(L1-L2)+.015,L1+L2-.006);
+    const bend=guide.clone().addScaledVector(dir,-guide.dot(dir)).normalize();
+    const along=(L1*L1-L2*L2+reach*reach)/(2*reach),out=Math.sqrt(Math.max(0,L1*L1-along*along));
+    const elbow=dir.clone().multiplyScalar(along).addScaledVector(bend,out),wrist=dir.clone().multiplyScalar(reach);
+    const upperDir=elbow.clone().normalize(),lowerDir=wrist.clone().sub(elbow).normalize();
+    const restNormal=upper.clone().cross(lower).normalize(),normal=upperDir.clone().cross(lowerDir).normalize();
+    const upperRot=frame(upperDir,normal).multiply(frame(upper,restNormal).invert());
+    const lowerRot=frame(lowerDir,normal).multiply(frame(lower,restNormal).invert());
+    a.u.b.quaternion.copy(upperRot);
+    a.e.b.quaternion.copy(upperRot.clone().invert().multiply(lowerRot));
+    // Keep the wrist aligned with the forearm, with a small relaxed flick at exit.
+    a.h.b.rotation.set(.10*Math.sin(f*Math.PI*2),0,0);
    }
    for(const l of legs){const q=tt*1.35+(l.s>0?0:Math.PI);l.t.b.rotation.x=.16*Math.sin(q);l.k.b.rotation.x=-.12-.095*Math.cos(q);l.f.b.rotation.x=.18;}
   }else if(type==='fish'){

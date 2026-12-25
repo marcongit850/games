@@ -1,5 +1,5 @@
 // Solid, photo-textured models for the new beach activity studio.
-import {makeBeachPerson} from './beach-person-model.js?v=2';
+import {makeBeachPerson} from './beach-person-model.js?v=3';
 export function makeBeachDog(T){
  const root=new T.Group();root.name='Golden retriever';
  const photo=new T.Texture(),ready={value:0};photo.colorSpace=T.SRGBColorSpace;
@@ -86,7 +86,7 @@ export function makeBeachLife(T){
  const hand=(person,s)=>{let bone=person.bones.find(b=>b.name==='hand'+s);return bone.localToWorld(new T.Vector3(0,-.07,-.015))};
  function animate(t){
   // Smooth forward/back swim path, with independent alternating arm strokes.
-  swimmer.root.position.set(-3.8,.11+.028*Math.sin(t*2.8),-1.9+1.2*Math.sin(t*.30));
+  swimmer.root.position.set(-3.8,.025+.025*Math.sin(t*2.8),-1.9+1.2*Math.sin(t*.30));
   swimmer.root.rotation.set(-Math.PI/2+.035,0,0,'YXZ');
   // The path reverses along a gentle continuous oval instead of snapping direction.
   swimmer.root.position.x=-3.8+.48*Math.cos(t*.30);
@@ -99,7 +99,7 @@ export function makeBeachLife(T){
   bobber.position.set(-5.5,.048+.021*Math.sin(t*2),-5.96);curve(fishingLine,tip,bobber.position,.28);
   const leadHand=hand(officer,-1),collar=dog.collarPoint.getWorldPosition(new T.Vector3());caseMesh.position.copy(leadHand);curve(leash,leadHand,collar,.12);segment(tape,leadHand.clone().add(new T.Vector3(0,.027,0)),collar.clone().add(new T.Vector3(0,.027,0)));
  }
- const layouts={swimmer:{title:'Swimmer',description:'Alternating strokes and flutter kicks in moving water',distance:4.5,angle:.9,pitch:.36},fisherman:{title:'Fisherman',description:'Rod held in hand, line and floating bobber',distance:7.1,angle:.25,pitch:.20},code:{title:'Code officer and dog',description:'Leash measurement, articulated officer and golden retriever',distance:4.8,angle:Math.PI+.3,pitch:.17}};
+ const layouts={swimmer:{title:'Swimmer',description:'Freestyle catch, pull, bent-elbow recovery and flutter kicks',distance:4.5,angle:.9,pitch:.36},fisherman:{title:'Fisherman',description:'Rod held in hand, line and floating bobber',distance:7.1,angle:.25,pitch:.20},code:{title:'Code officer and dog',description:'Leash measurement, articulated officer and golden retriever',distance:4.8,angle:Math.PI+.3,pitch:.17}};
  function focus(id){return id==='swimmer'?swimmer.root.localToWorld(new T.Vector3(0,.9,0)).setY(.11):id==='fisherman'?new T.Vector3(-.8,.8,-5.8):new T.Vector3(5.04,.75,5.14)}
  animate(0);return {root,groups,swimmer,fisher,officer,dog,animate,layouts,focus};
 }

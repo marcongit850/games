@@ -1,7 +1,7 @@
 import * as T from './three.module.min.js';
-import {makeBeachPerson} from './beach-person-model.js?v=2';
+import {makeBeachPerson} from './beach-person-model.js?v=3';
 import {makeBeachProps} from './beach-prop-models.js?v=2';
-import {makeBeachLife} from './beach-life-models.js?v=1';
+import {makeBeachLife} from './beach-life-models.js?v=2';
 import {batchStaticMeshes} from './vehicle-batching.js';
 const $=id=>document.getElementById(id),stage=$('stage'),status=$('status');
 let renderer;
