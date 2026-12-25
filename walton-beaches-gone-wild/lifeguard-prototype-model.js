@@ -1,5 +1,5 @@
 import {batchStaticMeshes} from './vehicle-batching.js';
-import {createLifeguardRider} from './lifeguard-rider-model.js?v=6';
+import {createLifeguardRider} from './lifeguard-rider-model.js?v=7';
 // Original full-dimensional four-wheeler and rider. Photographic surface
 // details are from this game's existing lifeguard artwork, not a billboard.
 export function createLifeguardATV(T){

@@ -1,6 +1,6 @@
 import * as T from './three.module.min.js';
 import {createSheriffTruck} from './sheriff-prototype-model.js?v=5';
-import {createLifeguardATV} from './lifeguard-prototype-model.js?v=6';
+import {createLifeguardATV} from './lifeguard-prototype-model.js?v=7';
 import {DIG_SITE,holeCutGLSL,createDigHole,tireDepths,suspensionState,stepRide,resetRide} from './beach-hole.js';
 import {attachRollingWheels} from './rolling-wheels.js';
 const $=id=>document.getElementById(id),stage=$('stage'),status=$('status'),clamp=T.MathUtils.clamp,pi=Math.PI;

@@ -1,178 +1,176 @@
-import {batchStaticMeshes} from './vehicle-batching.js';
-// A seated, consistent, full-dimensional rider. Reference views are blended
-// into UV atlases, not swapped according to the camera. The helmet, glasses,
- // arms, legs, shoes and safety equipment are modeled separately.
+// A coherent photographic turnaround is projected onto fitted, full-volume
+// anatomy. The photo coordinates are attached to the mesh, NOT the camera;
+// arbitrary camera angles and steering use the same person's appearance.
 export function createLifeguardRider(T,parent){
- const rider=new T.Group();rider.name='Articulated lifeguard rider';parent.add(rider);
- const pi=Math.PI,clamp=T.MathUtils.clamp;
- const standard=(color,roughness=.75,metalness=.0)=>new T.MeshStandardMaterial({color,roughness,metalness});
- const skin=standard(0xb67a59,.79),skinShadow=standard(0x965f45,.85),shirt=standard(0xae1521,.83),shorts=standard(0x9b1822,.88),
-  black=standard(0x151b1e,.75),charcoal=standard(0x383c3e,.87),sole=standard(0xd9d9d2,.84),helmet=new T.MeshPhysicalMaterial({color:0xe5e8e8,roughness:.35,metalness:.07,clearcoat:.45}),
-  glasses=new T.MeshPhysicalMaterial({color:0x101a20,metalness:.25,roughness:.15,clearcoat:.8}),hair=standard(0x2a231f,.83);
- function add(g,geo,mat,x=0,y=0,z=0){const o=new T.Mesh(geo,mat);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;g.add(o);return o}
- function ell(g,m,x,y,z,w,h,d){const o=add(g,new T.SphereGeometry(1,24,16),m,x,y,z);o.scale.set(w,h,d);return o}
- function box(g,m,x,y,z,w,h,d){return add(g,new T.BoxGeometry(w,h,d,1,1,1),m,x,y,z)}
- function rod(g,a,b,r,m){const aa=new T.Vector3(...a),bb=new T.Vector3(...b),delta=bb.clone().sub(aa),o=add(g,new T.CylinderGeometry(r,r,delta.length(),12),m);o.position.copy(aa.add(bb).multiplyScalar(.5));o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),delta.normalize());return o}
- function curve(g,pts,r,m){return add(g,new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(p=>new T.Vector3(...p))),Math.max(12,pts.length*5),r,10,false),m)}
- const torsoRings=[[1.12,.165,.116,.34],[1.17,.185,.127,.33],[1.23,.190,.136,.31],[1.29,.185,.143,.28],[1.36,.209,.152,.248],[1.43,.232,.148,.218],[1.50,.248,.132,.183],[1.55,.235,.120,.151],[1.595,.179,.105,.132],[1.625,.087,.080,.118]];
- const faceRings=[[1.668,.049,.061,.071],[1.690,.069,.077,.073],[1.718,.085,.094,.067],[1.75,.091,.101,.064],[1.78,.096,.107,.060],[1.815,.098,.107,.056],[1.845,.106,.108,.050],[1.875,.109,.109,.045],[1.906,.098,.101,.040],[1.925,.065,.070,.037]];
- function ringAt(rings,t){
-  const y=T.MathUtils.lerp(rings[0][0],rings.at(-1)[0],clamp(t,0,1));
-  for(let j=1;j<rings.length;j++)if(y<=rings[j][0]){const a=rings[j-1],b=rings[j],f=(y-a[0])/(b[0]-a[0]);return [y,...[1,2,3].map(i=>T.MathUtils.lerp(a[i],b[i],f))]}
-  return rings.at(-1);
+ const root=new T.Group();root.name='Photographic anatomical lifeguard';parent.add(root);
+ const PI=Math.PI,clamp=T.MathUtils.clamp;
+ const yAnchors=[[8,2.04],[110,1.76],[272,1.285],[405,1.095],[600,.425]];
+ function piece(anchors,x){for(let i=1;i<anchors.length;i++){if(x<=anchors[i][0]){let a=anchors[i-1],b=anchors[i];return T.MathUtils.lerp(a[1],b[1],(x-a[0])/(b[0]-a[0]))}}let a=anchors.at(-2),b=anchors.at(-1);return T.MathUtils.lerp(a[1],b[1],(x-a[0])/(b[0]-a[0]))}
+ const py=v=>piece(yAnchors,v),pz=u=>(316-u)*.003;
+ const pxscale=y=>T.MathUtils.lerp(.00365,.0030,T.MathUtils.smoothstep(y,1.08,1.28));
+ const p=(x,v,u)=>[x*pxscale(py(v)),py(v),pz(u)];
+ const atlas=new T.Texture();atlas.colorSpace=T.SRGBColorSpace;
+ const ready={value:0},photo={value:atlas};
+ if(typeof Image!=='undefined'){
+  const pic=new Image();pic.onload=()=>{atlas.image=pic;atlas.needsUpdate=true;atlas.anisotropy=8;ready.value=1};
+  pic.src=new URL('./assets/rider-photo-turnaround.webp?v=1',document.baseURI).href;
  }
- // Sample the same photographed rider from the existing three reference
- // pictures. Weight views by their facing direction and blend adjacent
- // views into one continuous wrapped texture, eliminating projection seams.
- function makeAtlas(type,rings){
-  const w=type==='shirt'?1024:768,h=type==='shirt'?512:384,c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');
-  ctx.fillStyle=type==='shirt'?'#a91421':'#ad7352';ctx.fillRect(0,0,w,h);
-  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
-  function insignia(){
-   if(type!=='shirt')return;
-   ctx.fillStyle='#fffdf3';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold '+Math.round(h*.082)+'px Liberation Sans, Arial, Helvetica, sans-serif';ctx.fillText('LIFEGUARD',w*.25,h*.31,w*.235);
-   const x=w*.783,y=h*.31,a=h*.043,b=a*.37;ctx.fillRect(x-a*.5,y-b*.5,a,b);ctx.fillRect(x-b*.5,y-a*.5,b,a);
-  }
-  insignia();
-  if(typeof Image!=='undefined'){
-   const paths=['lifeguard','side-lifeguard','front-lifeguard'];
-   const specs=type==='shirt'?[[184,116,418,330],[213,81,335,238],[123,117,351,264]]:[[248,65,346,112],[268,45,337,103],[192,54,274,121]];
-   const data=[];let done=0;
-   function build(){
-    const out=ctx.createImageData(w,h),base=type==='shirt'?[173,25,37]:[169,111,80],maxW=Math.max(...rings.map(x=>x[1])),maxD=Math.max(...rings.map(x=>x[2]));
-    const views=[{im:0,a:0,side:false},{im:1,a:pi/2,side:true},{im:2,a:pi,side:false},{im:1,a:pi*1.5,side:true,flip:true}];
-    for(let j=0;j<h;j++){
-     const v=j/(h-1),ring=ringAt(rings,1-v);
-     for(let i=0;i<w;i++){
-      const angle=-pi/2+i/(w-1)*2*pi;let total=0,rr=0,gg=0,bb=0;
-      for(const view of views){
-       const d=angle-view.a,facing=Math.cos(d);if(facing<=.015)continue;
-       const img=data[view.im],rect=specs[view.im];if(!img)continue;
-       const radius=view.side?ring[2]/maxD:ring[1]/maxW;
-       let sx=.5+.5*Math.sin(d)*radius;if(view.flip)sx=1-sx;
-       const xx=clamp(Math.round(rect[0]+(rect[2]-rect[0])*sx),0,img.w-1),yy=clamp(Math.round(rect[1]+(rect[3]-rect[1])*v),0,img.h-1),q=(yy*img.w+xx)*4;
-       const r=img.p[q],g=img.p[q+1],b=img.p[q+2],alpha=img.p[q+3]/255;
-       if(alpha<.75)continue;
-       // Exclude mismatched backgrounds, exposed skin and the original
-       // lettering from the uniform. The same clean inscription is redrawn.
-       if(type==='shirt'&&!(r>g*1.52&&r>b*1.18&&r-b>15&&g<b*1.38))continue;
-       const weight=Math.pow(facing,5)*alpha;total+=weight;rr+=r*weight;gg+=g*weight;bb+=b*weight;
+ function mat(color,kind=0){
+  let m=new T.MeshStandardMaterial({color,roughness:.84,metalness:0,side:T.DoubleSide});
+  m.onBeforeCompile=s=>{
+   s.uniforms.riderPhoto=photo;s.uniforms.riderPhotoReady=ready;s.uniforms.riderMaterialKind={value:kind};
+   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 photoPosition; attribute vec3 photoNormal; varying vec3 vRiderPhotoPosition; varying vec3 vRiderPhotoNormal;')
+    .replace('#include <begin_vertex>','#include <begin_vertex>\nvRiderPhotoPosition=photoPosition; vRiderPhotoNormal=photoNormal;');
+   s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
+    uniform sampler2D riderPhoto;
+    uniform float riderPhotoReady;
+    uniform float riderMaterialKind;
+    varying vec3 vRiderPhotoPosition;
+    varying vec3 vRiderPhotoNormal;
+    float mp(float x,float a,float b,float c,float d){return mix(c,d,(x-a)/(b-a));}
+    // Inverse physical scale: photo coordinates are in the same frozen pose.
+    float pictureY(float y){
+     if(y>=1.76)return mp(y,2.04,1.76,8.,110.);
+     if(y>=1.285)return mp(y,1.76,1.285,110.,272.);
+     if(y>=1.095)return mp(y,1.285,1.095,272.,405.);
+     return mp(y,1.095,.425,405.,600.);
+    }
+    float frontY(float v){
+     if(v<110.)return mp(v,8.,110.,12.,117.);
+     if(v<272.)return mp(v,110.,272.,117.,284.);
+     if(v<320.)return mp(v,272.,320.,284.,321.);
+     if(v<405.)return mp(v,320.,405.,321.,411.);
+     return mp(v,405.,600.,411.,600.);
+    }
+    float rearY(float v){
+     if(v<110.)return mp(v,8.,110.,11.,113.);
+     if(v<272.)return mp(v,110.,272.,113.,276.);
+     if(v<320.)return mp(v,272.,320.,276.,352.);
+     if(v<405.)return mp(v,320.,405.,352.,415.);
+     return mp(v,405.,600.,415.,600.);
+    }
+    vec4 fromPhoto(vec2 xy){return texture2D(riderPhoto,vec2(xy.x/1254.,1.-xy.y/1254.));}
+    float certainty(vec4 v){
+     float a=smoothstep(.12,.88,v.a);
+     // Bare skin may not inherit adjacent red fabric from the projected sleeve.
+     if(riderMaterialKind==2.){
+       float isRed=smoothstep(.06,.2,v.r-v.g)*smoothstep(.07,.2,v.r-v.b);
+       float isCloth=isRed*(1.-smoothstep(.065,.18,v.g));
+       a*=1.-isCloth*.92;
+     }
+     return a;
+    }
+   `).replace('#include <color_fragment>',`#include <color_fragment>
+    if(riderPhotoReady>.5){
+      vec3 p=vRiderPhotoPosition,n=normalize(vRiderPhotoNormal);
+      float v=pictureY(p.y),sx=mix(.00365,.003,smoothstep(1.08,1.28,p.y));
+      float u=316.-p.z/.003;
+      vec4 f=fromPhoto(vec2(314.-p.x/sx,frontY(v)));
+      vec4 b=fromPhoto(vec2(940.+p.x/sx,rearY(v)));
+      vec4 r=fromPhoto(vec2(u,627.+v));
+      vec4 l=fromPhoto(vec2(1254.-u,627.+v));
+      vec4 w=pow(max(vec4(-n.z,n.z,n.x,-n.x),vec4(0.)),vec4(4.));
+      // Prefer the coherent rear photograph across the shirt's printed
+      // lettering instead of blending it into the sleeve photographs.
+      if(riderMaterialKind==1. && v>125. && v<228.){
+       w.y+=pow(max(n.z,0.),2.)*2.0;
+       w.x+=pow(max(-n.z,0.),2.)*.7;
       }
-      const q=(j*w+i)*4,soft=Math.min(1,total*4.5);
-      const col=total>.0001?[rr/total,gg/total,bb/total]:base;
-      out.data[q]=base[0]+(col[0]-base[0])*soft;out.data[q+1]=base[1]+(col[1]-base[1])*soft;out.data[q+2]=base[2]+(col[2]-base[2])*soft;out.data[q+3]=255;
-     }
+      w*=vec4(certainty(f),certainty(b),certainty(r),certainty(l));
+      float total=dot(w,vec4(1.));
+      vec3 tex=(f.rgb*w.x+b.rgb*w.y+r.rgb*w.z+l.rgb*w.w)/max(total,.0001);
+      vec3 fallback=diffuseColor.rgb;
+      if(riderMaterialKind==3. && v<70.){
+       // The top of the crown is hidden from the horizontal cameras.
+       // Its fallback must be white helmet plastic rather than skin.
+       fallback=vec3(.63,.66,.70);
+       if(tex.r>tex.b*1.28 && tex.r>tex.g*1.16)tex=fallback;
+      }
+      diffuseColor.rgb=mix(fallback,tex,smoothstep(.012,.13,total));
     }
-    if(type==='shirt'){
-     // Repair the original printed logo and rejected pixels using the nearby
-     // shirt's red tone, preserving its torso shading.
-     for(const [cx,cy,rx,ry] of [[.25,.295,.15,.15],[.783,.29,.042,.15]]){
-       for(let j=Math.max(0,Math.floor((cy-ry)*h));j<Math.min(h,Math.ceil((cy+ry)*h));j++)for(let i=Math.max(0,Math.floor((cx-rx)*w));i<Math.min(w,Math.ceil((cx+rx)*w));i++){
-         const a=Math.min(1,Math.max(0,(1-Math.max(Math.abs(i/w-cx)/rx,Math.abs(j/h-cy)/ry))*5)),q=(j*w+i)*4;
-         let r=0,g=0,b=0,n=0;for(const dy of [-1,1]){const k=(clamp(Math.round((cy+dy*ry)*h),0,h-1)*w+i)*4;r+=out.data[k];g+=out.data[k+1];b+=out.data[k+2];n++}
-         out.data[q]=out.data[q]*(1-a)+a*r/n;out.data[q+1]=out.data[q+1]*(1-a)+a*g/n;out.data[q+2]=out.data[q+2]*(1-a)+a*b/n;
-       }
-     }
-    }
-    ctx.putImageData(out,0,0);insignia();map.needsUpdate=true;
+   `);
+  };
+  m.userData.riderKind=kind;m.customProgramCacheKey=()=> 'rider-photo-revision-7-'+kind;
+  return m;
+ }
+ let red=mat(0xb91c27,1),tan=mat(0xb3a079,0),skin=mat(0xbe8158,0),face=mat(0xc9916d,3),shoe=mat(0x393c42,4),helmet=mat(0xd4d7d9,3);
+ const equipment=new T.MeshStandardMaterial({color:0x22272b,roughness:.6});
+ function add(geo,material){
+  // These attributes are invariant when the arm bends for steering, so the
+  // projected photographic skin and uniform travel with the 3D surface.
+  geo.computeVertexNormals();
+  geo.setAttribute('photoPosition',new T.BufferAttribute(new Float32Array(geo.attributes.position.array),3));
+  geo.setAttribute('photoNormal',new T.BufferAttribute(new Float32Array(geo.attributes.normal.array),3));
+  const o=new T.Mesh(geo,material);o.castShadow=true;o.receiveShadow=true;root.add(o);return o;
+ }
+ function indices(rows,cols){const a=[];for(let j=0;j<rows;j++)for(let k=0;k<cols;k++){let q=j*(cols+1)+k;a.push(q,q+1,q+cols+1,q+1,q+cols+2,q+cols+1)}return a}
+ // Cross-sections fitted to the width of the front photograph and the
+ // depth and lean of the side photograph. Noncircular cross-sections keep
+ // the shoulders, chest, hips and shoes from looking like stacked spheres.
+ function body(rows,material,offset=0,shape=1){
+  rows=rows.map(([v,w,back,front])=>[py(v),w*pxscale(py(v)),pz(back),pz(front)]).sort((a,b)=>a[0]-b[0]);
+  const N=material===red?108:64,M=rows.length*(material===red?8:5),pos=[];
+  for(let j=0;j<=M;j++){
+   const y=T.MathUtils.lerp(rows[0][0],rows.at(-1)[0],j/M);
+   const [w,back,front]=[1,2,3].map(k=>piece(rows.map(r=>[r[0],r[k]]),y));
+   for(let i=0;i<=N;i++){
+    const a=2*PI*i/N,ss=Math.sin(a),cc=Math.cos(a);
+    const x=offset+w*Math.sign(ss)*Math.pow(Math.abs(ss),shape),z=(back+front)/2+(back-front)/2*Math.sign(cc)*Math.pow(Math.abs(cc),shape);
+    pos.push(x,y,z);
    }
-   paths.forEach((n,k)=>{const pic=new Image();pic.onload=()=>{const cc=document.createElement('canvas');cc.width=pic.naturalWidth||pic.width;cc.height=pic.naturalHeight||pic.height;const ccx=cc.getContext('2d',{willReadFrequently:true});ccx.drawImage(pic,0,0);data[k]={w:cc.width,h:cc.height,p:ccx.getImageData(0,0,cc.width,cc.height).data};if(++done===3)build()};pic.onerror=()=>{if(++done===3)build()};pic.src=new URL('./assets/',document.baseURI).href+n+'.webp'});
   }
-  return new T.MeshStandardMaterial({map,color:0xffffff,roughness:type==='shirt'?.83:.72,metalness:0,envMapIntensity:.1,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.16,side:T.DoubleSide});
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(indices(M,N));return add(g,material);
  }
- function wrap(g,rings,mat,face=false){
-  const pos=[],uv=[],idx=[],n=64,rows=34;
-  for(let j=0;j<=rows;j++){
-   const t=j/rows,[y,wx,dz,zc]=ringAt(rings,t);
-   for(let i=0;i<=n;i++){
-    const u=i/n,a=-pi/2+u*2*pi;
-    let z=zc+dz*Math.cos(a);
-    if(face){const da=Math.atan2(Math.sin(a-pi),Math.cos(a-pi));z-=.027*Math.exp(-Math.pow((y-1.763)/.027,2)-Math.pow(da/.26,2))}
-    pos.push(wx*Math.sin(a),y,z);uv.push(u,t);
-    if(j<rows&&i<n){const q=j*(n+1)+i;idx.push(q,q+1,q+n+1,q+1,q+n+2,q+n+1)}
+ // Photo-derived silhouette of the helmet and face. Front and side
+ // photography supplies eyes, nose, lips, real helmet vents and straps.
+ body([[8,0,300.5,300.5],[13,27,275,330],[21,37,262,344],[36,43,250,356],[53,44,244,362],[67,41,248,355],[74,36,253,350],[85,34,259,358],[94,33,265,351],[105,30,270,345],[116,25,276,335],[126,22,269,324],[139,5,269,280]],face,0,.91);
+ // Fitted collar, shoulders, chest, and bent lower back.
+ body([[116,23,263,324],[126,31,230,319],[139,62,219,321],[153,78,209,320],[173,82,199,313],[196,77,190,303],[223,73,183,294],[248,72,174,289],[274,72,169,284],[298,75,164,284],[320,75,161,279],[333,61,169,268]],red,0,.78);
+ // Seated pelvis meets the real seat surface. The knees and shorts are
+ // separately shaped, overlapping continuously at the hip.
+ body([[307,62,165,279],[326,78,158,297],[344,94,160,314],[369,91,161,306],[390,86,171,284],[402,70,184,252],[406,1,216,220]],tan,0,.81);
+ // Lofted limbs along anatomical centerlines with smooth muscular profiles.
+ // The shape is sculpted, not a pair of uniform cylinders.
+ function limb(points,profile,material){
+  const N=32,M=42,pos=new Float32Array((N+1)*(M+1)*3),g=new T.BufferGeometry();
+  g.setAttribute('position',new T.BufferAttribute(pos,3));g.setIndex(indices(M,N));
+  function update(pts){
+   const c=new T.CatmullRomCurve3(pts.map(a=>new T.Vector3(...a)),false,'centripetal');
+   for(let j=0;j<=M;j++){
+    const t=j/M,center=c.getPointAt(t),dir=c.getTangentAt(t).normalize(),ref=Math.abs(dir.y)>.92?new T.Vector3(0,0,1):new T.Vector3(0,1,0);
+    const h=ref.cross(dir).normalize(),v=dir.clone().cross(h).normalize(),a=piece(profile.map(q=>[q[0],q[1]]),t),b=piece(profile.map(q=>[q[0],q[2]]),t);
+    for(let i=0;i<=N;i++){let a0=i/N*2*PI,q=(j*(N+1)+i)*3;const P=center.clone().addScaledVector(h,Math.cos(a0)*a).addScaledVector(v,Math.sin(a0)*b);pos.set([P.x,P.y,P.z],q)}
    }
+   g.attributes.position.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();
   }
-  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
-  return add(g,geo,mat)
+  update(points);const mesh=add(g,material);return {mesh,update};
  }
- // Tailored fitted shirt with real folded fabric and readable back lettering.
- const shirtMat=makeAtlas('shirt',torsoRings);wrap(rider,torsoRings,shirtMat);
- ell(rider,shorts,0,1.113,.345,.22,.112,.165);
- // Neck and realistic chin, nose, ears, hairline, glasses.
- ell(rider,skin,0,1.635,.099,.070,.077,.070);
- const faceMat=makeAtlas('face',faceRings);wrap(rider,faceRings,faceMat,true);
- for(const s of [-1,1]){
-  ell(rider,skin,s*.092,1.778,.065,.022,.037,.024);
-  ell(rider,skinShadow,s*.106,1.781,.067,.008,.019,.013);
-  const lens=ell(rider,glasses,s*.048,1.810,-.050,.050,.026,.015);lens.rotation.y=s*-.25;
-  rod(rider,[s*.088,1.81,-.045],[s*.104,1.813,.066],.008,black);
+ for(let s of [-1,1]){
+  const hip=p(s*43,341,215),thigh=p(s*70,352,274),knee=p(s*94,376,363),calf=p(s*106,449,350),ankle=p(s*113,543,321);
+  // Radius changes are anchored at the glute, quadriceps, knee, calf and ankle.
+  limb([hip,thigh,knee,calf,ankle,p(s*113,552,323)],[[0,.092,.102],[.13,.116,.108],[.27,.115,.097],[.39,.080,.083],[.49,.074,.077],[.66,.083,.065],[.83,.054,.047],[.95,.040,.043],[1,.037,.035]],tan);
+  // Low-top shoe follows the real reference's heel and toe silhouette and sits on footrest.
+  body([[539,6,318,353],[548,17,305,373],[562,23,301,397],[576,25,297,425],[588,26,296,428],[597,23,300,423],[601,1,353,355]],shoe,s*.411,.60);
  }
- rod(rider,[-.015,1.811,-.067],[.015,1.811,-.067],.009,black);
- // Separately molded bike helmet shell with a dark rim, rounded crown,
- // individual vents and chin straps. The face is no longer part of the helmet texture.
- const helmetRings=[[1.859,.112,.115,.044],[1.873,.133,.141,.038],[1.902,.141,.148,.035],[1.938,.135,.142,.035],[1.975,.116,.122,.035],[2.008,.077,.083,.035],[2.027,.028,.031,.035],[2.031,.003,.004,.035]];
- wrap(rider,helmetRings,helmet);const rim=[];for(let i=0;i<=48;i++){const a=i/48*2*pi;rim.push([.121*Math.sin(a),1.867,.041+.126*Math.cos(a)])}curve(rider,rim,.009,black);
- // Rounded black vent recesses follow the helmet surface normals.
- for(const [a,y,w,h] of [[0,1.94,.036,.016],[-.7,1.97,.035,.015],[.7,1.97,.035,.015],[pi,1.94,.036,.013],[pi-.8,1.974,.032,.016],[pi+.8,1.974,.032,.016],[pi/2,1.915,.029,.015],[-pi/2,1.915,.029,.015]]){
-  const q=ringAt(helmetRings,(y-1.859)/(2.031-1.859)),x=q[1]*Math.sin(a),z=q[3]+q[2]*Math.cos(a);
-  const normal=new T.Vector3(Math.sin(a),(y-1.88)*5,Math.cos(a)).normalize();
-  const v=ell(rider,black,x+normal.x*.002,y+normal.y*.005,z+normal.z*.002,w,h,.009);v.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),normal);
- }
- for(const s of [-1,1]){
-  curve(rider,[[s*.112,1.88,.045],[s*.111,1.80,.073],[s*.065,1.706,.009],[0,1.689,-.01]],.008,black);
-  curve(rider,[[s*.113,1.88,.10],[s*.110,1.79,.08],[s*.075,1.72,.025]],.006,black);
- }
- // Continuous lofted anatomy, with smooth varying radii and distinct sleeve
- // and skin zones. Dynamic arm geometry follows the turning handlebars.
- function limb(g,points,profile,mats,split=.33){
-  const n=20,N=18,pos=new Float32Array((n+1)*(N+1)*3),uv=new Float32Array((n+1)*(N+1)*2),indices=[];
-  for(let j=0;j<=n;j++)for(let i=0;i<=N;i++){const q=j*(N+1)+i;uv[q*2]=i/N;uv[q*2+1]=j/n;if(j<n&&i<N)indices.push(q,q+1,q+N+1,q+1,q+N+2,q+N+1)}
-  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(pos,3));geo.setAttribute('uv',new T.BufferAttribute(uv,2));geo.setIndex(indices);
-  const sleeveCount=Math.floor(n*split)*N*6;geo.addGroup(0,sleeveCount,0);geo.addGroup(sleeveCount,indices.length-sleeveCount,1);const o=add(g,geo,mats);
-  function rad(t){for(let i=1;i<profile.length;i++)if(t<=profile[i][0]){const a=profile[i-1],b=profile[i],f=(t-a[0])/(b[0]-a[0]);return [T.MathUtils.lerp(a[1],b[1],f),T.MathUtils.lerp(a[2],b[2],f)]}return [profile.at(-1)[1],profile.at(-1)[2]]}
-  function set(pts){
-   const c=new T.CatmullRomCurve3(pts.map(p=>new T.Vector3(...p)),false,'centripetal');
-   for(let j=0;j<=n;j++){
-    const t=j/n,center=c.getPointAt(t),tangent=c.getTangentAt(t).normalize(),ref=Math.abs(tangent.y)>.92?new T.Vector3(0,0,1):new T.Vector3(0,1,0);
-    const h=ref.cross(tangent).normalize(),v=tangent.clone().cross(h).normalize(),[rx,ry]=rad(t);
-    for(let i=0;i<=N;i++){const a=i/N*pi*2,point=center.clone().addScaledVector(h,Math.cos(a)*rx).addScaledVector(v,Math.sin(a)*ry),q=(j*(N+1)+i)*3;pos[q]=point.x;pos[q+1]=point.y;pos[q+2]=point.z}
-   }
-   geo.attributes.position.needsUpdate=true;geo.computeVertexNormals();geo.computeBoundingSphere();
-  }
-  set(points);return set
- }
- // Bent realistic thighs and calves, both feet planted in the wells.
- for(const s of [-1,1]){
-  limb(rider,[[s*.13,1.132,.32],[s*.24,1.079,.17],[s*.34,.954,-.13],[s*.38,.79,-.10],[s*.43,.49,.03]],[[0,.107,.105],[.24,.107,.095],[.42,.075,.077],[.49,.073,.074],[.65,.074,.063],[.85,.054,.052],[1,.045,.042]],[shorts,skin],.37);
-  const sh=ell(rider,charcoal,s*.43,.469,-.077,.074,.055,.145);sh.rotation.x=-.045;
-  ell(rider,sole,s*.43,.431,-.088,.077,.022,.147);
-  ell(rider,black,s*.43,.491,.007,.065,.066,.071);
-  for(let i=0;i<4;i++)rod(rider,[s*.43-.047,.514,-.12+i*.028],[s*.43+.047,.514,-.106+i*.028],.006,sole);
- }
- // Real radio harness over the right shoulder, radio on the chest and
- // a slim coiled cable. These give the photographed uniform more depth.
- curve(rider,[[-.16,1.19,.205],[-.19,1.38,.108],[-.145,1.56,.058],[-.119,1.56,.207],[-.15,1.38,.38]],.019,black);
- box(rider,black,-.159,1.36,.39,.064,.135,.041);
- rod(rider,[-.16,1.425,.40],[-.17,1.52,.40],.006,black);
- // Maintain exact grip positions with articulated arms. Hands curl around
- // the bar instead of hovering or separating from the forearms.
  const arms=[];
- for(const s of [-1,1]){
-  const set=limb(rider,[[s*.218,1.51,.166],[s*.33,1.421,.065],[s*.40,1.34,-.177],[s*.385,1.285,-.48]],[[0,.088,.093],[.20,.080,.083],[.30,.071,.074],[.44,.060,.061],[.60,.065,.056],[.83,.048,.044],[1,.038,.034]],[shirt,skin],.28);
-  const hand=new T.Group();rider.add(hand);ell(hand,skin,0,.014,.012,.052,.033,.049);
-  for(let i=0;i<4;i++)ell(hand,skin,(-.032+i*.021),-.015,-.011,.013,.028,.028);
-  ell(hand,skin,s*.046,.004,.021,.018,.017,.036);
-  if(s===-1){const watch=ell(hand,black,-.052,.016,.049,.023,.041,.034);box(hand,metalLike(),-.053,.039,.053,.032,.013,.029)}
-  arms.push({s,set,hand});
+ for(let s of [-1,1]){
+  const shoulder=p(s*73,161,270),upper=p(s*94,192,306),elbow=p(s*110,234,355),wrist=p(s*128,267,449);
+  const grip=[s*.385,1.285,-.48],tip=[s*.385,1.278,-.525];
+  const a=limb([shoulder,upper,elbow,wrist,grip,tip],[[0,.079,.085],[.12,.086,.082],[.26,.080,.075],[.38,.063,.062],[.49,.064,.056],[.64,.057,.047],[.79,.034,.037],[.88,.052,.039],[.95,.059,.041],[1,.008,.008]],skin);
+  arms.push({s,a,shoulder,upper,elbow,wrist,grip,tip});
  }
- function metalLike(){return standard(0x31383c,.34,.6)}
- let previousSteer=NaN;
+ // Actual raised radio casing, not part of the flat projection.
+ const radio=new T.Mesh(new T.BoxGeometry(.066,.13,.042),equipment);radio.position.set(.22,py(307),pz(219));radio.rotation.set(.10,Math.PI/2,-.16);root.add(radio);
+ const antenna=new T.Mesh(new T.CylinderGeometry(.005,.005,.11,10),equipment);antenna.position.copy(radio.position);antenna.position.y+=.105;root.add(antenna);
+ let last=NaN;
  function pose(steer=0){
-  if(Number.isFinite(previousSteer)&&Math.abs(steer-previousSteer)<.002)return;previousSteer=steer;
-  const ss=Math.sin(-steer),cc=Math.cos(-steer);
-  for(const a of arms){const grip=[a.s*.385*cc,1.285,-.48-a.s*.385*ss];a.set([[a.s*.218,1.51,.166],[a.s*.33,1.421,.065],[a.s*.40+.025*steer,1.34,-.177],grip]);a.hand.position.set(...grip);a.hand.rotation.y=-steer}
+  if(Number.isFinite(last)&&Math.abs(last-steer)<.002)return;last=steer;
+  const sn=Math.sin(-steer),cs=Math.cos(-steer);
+  for(const {s,a,shoulder,upper,elbow,wrist,grip,tip} of arms){
+   function swing(q){const x=q[0],z=q[2]+.48;return [x*cs+z*sn,q[1],.0-x*sn+z*cs-.48]}
+   const w=swing(wrist),e=[elbow[0]+(w[0]-wrist[0])*.38,elbow[1]+.012*Math.abs(steer),elbow[2]+(w[2]-wrist[2])*.38];
+   a.update([shoulder,upper,e,w,swing(grip),swing(tip)]);
+  }
  }
- // Static single-material meshes can be merged, but the articulated
- // two-material arms and their hand groups stay separate.
- batchStaticMeshes(T,rider);pose();return {root:rider,pose};
+ pose();return {root,pose};
 }
