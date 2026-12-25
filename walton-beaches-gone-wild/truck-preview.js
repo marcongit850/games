@@ -12,7 +12,7 @@ const fleet={
 let r=fleet.sheriff,selected='sheriff';
 let R;
 try{R=new T.WebGLRenderer({antialias:true,alpha:false,highPerformance:true});}catch(e){status.textContent='This device does not support WebGL.';throw e}
-R.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1.15:1.35));R.outputColorSpace=T.SRGBColorSpace;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=.94;
+R.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1:1.25));R.outputColorSpace=T.SRGBColorSpace;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=.94;
 R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.autoClear=false;
 stage.prepend(R.domElement);
 const loader=new T.TextureLoader(),clock={value:0};
@@ -216,7 +216,7 @@ function renderPanel(obj,el){
 }
 let sector=-1;
 function loop(now){
- const dt=Math.min(.05,(now-last)/1000);last=now;clock.value+=dt;
+ const elapsed=Math.max(0,(now-last)/1000),dt=Math.min(.12,elapsed);last=now;clock.value+=Math.min(.5,elapsed);
  if(orbit)targetView+=dt*.34;
  view+=(targetView-view)*(1-Math.exp(-dt*8));
  if(running){
@@ -254,7 +254,11 @@ function loop(now){
  oldTruck.material.rotation=state.roll*Math.cos(view)-state.pitch*Math.sin(view);wheelFX.setPhase(wheelPhase);
  R.setScissorTest(false);R.setClearColor(0x102329,1);R.clear(true,true,true);
  renderPanel(old,$('oldPanel'));renderPanel(modern,$('newPanel'));R.setScissorTest(false);
- requestAnimationFrame(loop);
+ const active=running||manual||steering||orbit||drag||Math.abs(targetView-view)>.008;
+ // Idle previews do not need to monopolize a GPU. Keep the canvas responsive.
+ setTimeout(()=>requestAnimationFrame(loop),active?12:240);
 }
+const initialVehicle=new URLSearchParams(location.search).get('vehicle');
+if(initialVehicle&&fleet[initialVehicle])chooseVehicle(initialVehicle);
 window.__truckPrototype={get model(){return model},get vehicle(){return selected},get pos(){return pos},state,views,reset,chooseVehicle,get running(){return running},get manual(){return manual},get driveDistance(){return driveDistance},get sector(){return sector}};
 requestAnimationFrame(loop);
