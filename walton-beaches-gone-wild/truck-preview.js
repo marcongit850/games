@@ -1,12 +1,18 @@
 import * as T from './three.module.min.js';
-import {createSheriffTruck} from './sheriff-prototype-model.js?v=2';
+import {createSheriffTruck} from './sheriff-prototype-model.js?v=3';
+import {createLifeguardATV} from './lifeguard-prototype-model.js?v=3';
 import {DIG_SITE,holeCutGLSL,createDigHole,tireDepths,suspensionState,stepRide,resetRide} from './beach-hole.js';
 import {attachRollingWheels} from './rolling-wheels.js';
 const $=id=>document.getElementById(id),stage=$('stage'),status=$('status'),clamp=T.MathUtils.clamp,pi=Math.PI;
-const r={width:2.72,height:2.45,halfW:1.12,halfL:2.55};
+const fleet={
+ sheriff:{label:'Sheriff pickup',key:'sheriff',rear:'pickup',width:2.92,length:6.02,height:2.68,halfW:1.12,halfL:2.55,radius:.466,distance:9,eye:3.55,aim:1.14},
+ code:{label:'Code Compliance pickup',key:'code',rear:'code',width:2.92,length:5.92,height:2.68,halfW:1.12,halfL:2.55,radius:.466,distance:9,eye:3.55,aim:1.14},
+ lifeguard:{label:'Lifeguard ATV',key:'lifeguard',rear:'lifeguard',width:1.60,length:2.85,height:2.08,halfW:.714,halfL:1.206,radius:.405,distance:6.2,eye:2.51,aim:.97}
+};
+let r=fleet.sheriff,selected='sheriff';
 let R;
 try{R=new T.WebGLRenderer({antialias:true,alpha:false,highPerformance:true});}catch(e){status.textContent='This device does not support WebGL.';throw e}
-R.setPixelRatio(Math.min(devicePixelRatio,1.5));R.outputColorSpace=T.SRGBColorSpace;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=.94;
+R.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1.15:1.35));R.outputColorSpace=T.SRGBColorSpace;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=.94;
 R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.autoClear=false;
 stage.prepend(R.domElement);
 const loader=new T.TextureLoader(),clock={value:0};
@@ -19,7 +25,9 @@ const atlas=loader.load('./assets/surfaces.webp',()=>texReady.value=1);atlas.col
 const skyMap=loader.load('./assets/sky.webp',()=>skyReady.value=1);skyMap.colorSpace=T.NoColorSpace;
 const dunesTexture=load('dunes');
 const previewTextures={};
-for(const n of ['pickup','front-sheriff','side-sheriff','quarter-front-sheriff','quarter-rear-sheriff'])previewTextures[n]=load(n);
+function vehicleKeys(v){return ['front-'+v.key,'quarter-front-'+v.key,'side-'+v.key,'quarter-rear-'+v.key,v.rear]}
+function loadVehiclePhotos(v){for(const n of vehicleKeys(v))if(!previewTextures[n])previewTextures[n]=load(n)}
+loadVehiclePhotos(r);
 function reflectionMap(){
   const c=document.createElement('canvas');c.width=1024;c.height=512;const ctx=c.getContext('2d');
   const g=ctx.createLinearGradient(0,0,0,512);g.addColorStop(0,'#4e8dc3');g.addColorStop(.24,'#91c7e7');g.addColorStop(.5,'#e2f0ee');g.addColorStop(.55,'#f4eedb');g.addColorStop(1,'#c5ae83');
@@ -36,10 +44,10 @@ float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i
 float fb(vec2 p){return .54*n(p)+.26*n(p*2.11)+.13*n(p*4.23)+.07*n(p*8.5);}
 `;
 
-function makeScene(){
+function makeScene(shadows=true){
  const S=new T.Scene();S.environment=env;S.environmentIntensity=.70;
  const sun=new T.DirectionalLight(0xfff3d9,2.2);sun.position.set(-10,18,DIG_SITE.z+10);sun.target.position.set(4,0,DIG_SITE.z);
- sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);sun.shadow.camera.left=-20;sun.shadow.camera.right=20;sun.shadow.camera.top=20;sun.shadow.camera.bottom=-20;sun.shadow.camera.near=.2;sun.shadow.camera.far=55;sun.shadow.normalBias=.025;sun.shadow.bias=-.00015;
+ sun.castShadow=shadows;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-20;sun.shadow.camera.right=20;sun.shadow.camera.top=20;sun.shadow.camera.bottom=-20;sun.shadow.camera.near=.2;sun.shadow.camera.far=55;sun.shadow.normalBias=.025;sun.shadow.bias=-.00015;
  S.add(sun,sun.target,new T.HemisphereLight(0xc7e8ff,0xe6d4b0,1.05));
  function surface(geo,frag,vert){
   const m=new T.Mesh(geo,new T.ShaderMaterial({side:T.DoubleSide,uniforms:{t:clock,atlas:{value:atlas},texReady,skyMap:{value:skyMap},skyReady},vertexShader:vert||'varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',fragmentShader:'varying vec3 w;uniform float t;uniform sampler2D atlas;uniform float texReady;uniform sampler2D skyMap;uniform float skyReady;'+noise+'void main(){'+frag+'gl_FragColor=vec4(col,1.);}'}));S.add(m);return m;
@@ -116,8 +124,8 @@ S.add(createDigHole(T,atlas,texReady));
  const c=new T.PerspectiveCamera(47,1,.08,300);
  return {S,C:c,sky,shadowPlane};
 }
-const old=makeScene(),modern=makeScene();
-const model=createSheriffTruck(T);modern.S.add(model.root);
+const old=makeScene(false),modern=makeScene(true);
+const models={sheriff:createSheriffTruck(T)};let model=models.sheriff;modern.S.add(model.root);
 // A secondary contact shadow is useful even in photographic mode.
 function contactShadow(scene){
  const c=document.createElement('canvas');c.width=128;c.height=128;const ctx=c.getContext('2d');
@@ -136,8 +144,9 @@ function oldTexture(name,flip){
  if(!reversed[name]){const t=a.clone();t.repeat.x=-1;t.offset.x=1;t.needsUpdate=true;reversed[name]=t}
  return reversed[name];
 }
-let view=.72,targetView=.72,elevation=3.55,orbit=false,running=false,steering=false,done=false,last=performance.now(),wheelPhase=0;
-const state=suspensionState();let pos={x:3.1,z:DIG_SITE.z+8.0},yaw=0,driveSpeed=0,driveDistance=0,steerAngle=0;
+let view=.72,targetView=.72,elevation=3.55,orbit=false,running=false,steering=false,done=false,last=performance.now(),wheelPhase=0,manual=false,autoDrive=false,freeDirty=false;
+const keysDown=new Set();
+const state=suspensionState();let pos={x:DIG_SITE.x-r.halfW*.84,z:DIG_SITE.z+8.0},yaw=0,driveSpeed=0,driveDistance=0,steerAngle=0;
 const views={rear:.72,side:pi/2,front:pi-.72};
 function buttonState(name){for(const b of document.querySelectorAll('[data-view]'))b.classList.toggle('active',b.dataset.view===name);}
 for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>{
@@ -145,22 +154,50 @@ for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>{
  buttonState(b.dataset.view);
 };
 function updateStatus(){
+ $('manual').classList.toggle('active',manual);$('manual').textContent=manual?'Exit free drive':'Free drive';$('manualPad').hidden=!manual;
  if(running)$('drive').textContent='Pause test';
  else if(done)$('drive').textContent='Repeat driving test';
  else $('drive').textContent='Drive over the hole';
 }
 function reset(){
- running=false;done=false;steering=false;driveSpeed=0;driveDistance=0;wheelPhase=0;yaw=0;steerAngle=0;
- pos={x:3.1,z:DIG_SITE.z+8.0};resetRide(state);status.textContent='Drag to compare · Ready to drive';$('steer').classList.remove('active');updateStatus();
+ running=false;done=false;steering=false;manual=false;autoDrive=false;freeDirty=false;keysDown.clear();driveSpeed=0;driveDistance=0;wheelPhase=0;yaw=0;steerAngle=0;
+ pos={x:DIG_SITE.x-r.halfW*.84,z:DIG_SITE.z+8.0};resetRide(state);status.textContent='Drag to compare · Ready to drive';$('steer').classList.remove('active');updateStatus();
 }
 $('drive').onclick=()=>{
- if(done)reset();running=!running;steering=false;$('steer').classList.remove('active');updateStatus();
+ if(done||manual||freeDirty)reset();manual=false;autoDrive=false;running=!running;steering=false;$('steer').classList.remove('active');updateStatus();
  status.textContent=running?'Driving toward the two-foot hole…':'Driving test paused';
 };
 $('reset').onclick=reset;
 $('steer').onclick=()=>{
- steering=!steering;running=false;$('steer').classList.toggle('active',steering);status.textContent=steering?'Front wheels steering independently':'Steering demo paused';updateStatus();
+ steering=!steering;running=false;manual=false;autoDrive=false;driveSpeed=0;$('steer').classList.toggle('active',steering);status.textContent=steering?'Front wheels steering independently':'Steering demo paused';updateStatus();
 };
+function chooseVehicle(name){
+ if(!fleet[name]||selected===name)return;
+ modern.S.remove(model.root);selected=name;r=fleet[name];loadVehiclePhotos(r);
+ if(!models[name])models[name]=name==='lifeguard'?createLifeguardATV(T):createSheriffTruck(T,name);
+ model=models[name];modern.S.add(model.root);elevation=r.eye;
+ const isATV=name==='lifeguard';oldShadow.scale.set(isATV?.53:1,1,isATV?.48:1);newShadow.scale.copy(oldShadow.scale);
+ for(const b of document.querySelectorAll('[data-vehicle]')){const active=b.dataset.vehicle===name;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))}
+ $('oldLabel').textContent='Current '+r.label;$('newLabel').textContent='3D '+r.label;
+ $('riderNote').hidden=!isATV;
+ sector=-1;view=targetView=views.rear;orbit=false;buttonState('rear');reset();oldTruck.material.map=previewTextures[r.rear];oldTruck.material.needsUpdate=true;wheelFX.setAsset(r.rear);
+}
+for(const b of document.querySelectorAll('[data-vehicle]'))b.onclick=()=>chooseVehicle(b.dataset.vehicle);
+function toggleManual(){
+ if(manual){manual=false;autoDrive=false;keysDown.clear();driveSpeed=0;status.textContent='Free driving paused'}
+ else{running=false;steering=false;done=false;autoDrive=false;manual=true;freeDirty=true;driveSpeed=0;status.textContent='Free drive · W A S D / arrow keys'}
+ $('steer').classList.remove('active');updateStatus();
+}
+$('manual').onclick=toggleManual;
+const directionKeys={ArrowUp:'forward',KeyW:'forward',ArrowDown:'reverse',KeyS:'reverse',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'};
+window.addEventListener('keydown',e=>{if(!manual)return;if(e.code==='Space'){e.preventDefault();if(!e.repeat)autoDrive=!autoDrive;return}if(directionKeys[e.code]){e.preventDefault();keysDown.add(directionKeys[e.code])}});
+window.addEventListener('keyup',e=>{const key=directionKeys[e.code];if(key)keysDown.delete(key)});
+window.addEventListener('blur',()=>{keysDown.clear();autoDrive=false});
+for(const b of document.querySelectorAll('[data-drive]')){
+ const key=b.dataset.drive;const end=()=>keysDown.delete(key);
+ b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keysDown.add(key)});
+ b.addEventListener('pointerup',end);b.addEventListener('pointercancel',end);b.addEventListener('lostpointercapture',end);
+}
 let drag=false,dragX=0,dragY=0;
 stage.addEventListener('pointerdown',e=>{drag=true;dragX=e.clientX;dragY=e.clientY;orbit=false;buttonState('');stage.setPointerCapture(e.pointerId)});
 stage.addEventListener('pointermove',e=>{if(!drag)return;targetView+=(e.clientX-dragX)*.009;elevation=clamp(elevation+(e.clientY-dragY)*.018,1.85,6.2);dragX=e.clientX;dragY=e.clientY});
@@ -171,9 +208,9 @@ function renderPanel(obj,el){
  const a=el.getBoundingClientRect(),br=stage.getBoundingClientRect();
  const x=a.left-br.left,y=br.bottom-a.bottom,w=a.width,h=a.height;
  obj.C.aspect=w/h;obj.C.fov=w/h<1.1?53:47;obj.C.updateProjectionMatrix();
- const d=w/h<1.1?9.7:9.0;
- obj.C.position.set(pos.x+Math.sin(view)*d,elevation,pos.z+Math.cos(view)*d);
- obj.C.lookAt(pos.x,1.14,pos.z);
+ const d=w/h<1.1?r.distance*1.075:r.distance;
+ const angle=view-yaw;obj.C.position.set(pos.x+Math.sin(angle)*d,elevation,pos.z+Math.cos(angle)*d);
+ obj.C.lookAt(pos.x,r.aim,pos.z);
  obj.sky.position.copy(obj.C.position);
  R.setViewport(x,y,w,h);R.setScissor(x,y,w,h);R.setScissorTest(true);R.clear(true,true,true);R.render(obj.S,obj.C);
 }
@@ -184,10 +221,21 @@ function loop(now){
  view+=(targetView-view)*(1-Math.exp(-dt*8));
  if(running){
   driveSpeed=Math.min(3.25,driveSpeed+dt*2.0);
-  driveDistance+=driveSpeed*dt;pos.z-=driveSpeed*dt;wheelPhase+=driveSpeed*dt/.466;
+  driveDistance+=driveSpeed*dt;pos.z-=driveSpeed*dt;wheelPhase+=driveSpeed*dt/r.radius;
   if(driveDistance>17){running=false;done=true;driveSpeed=0;status.textContent='Both vehicles cleared the hole';updateStatus();}
  }
- if(steering)steerAngle=.36*Math.sin(clock.value*1.9);else steerAngle*=Math.exp(-dt*6);
+ if(manual){
+  const forward=keysDown.has('forward')||autoDrive,reverse=keysDown.has('reverse');
+  const turn=(keysDown.has('right')?1:0)-(keysDown.has('left')?1:0);
+  const target=reverse?-2.6:forward?5.0:0;
+  driveSpeed+=(target-driveSpeed)*(1-Math.exp(-dt*(forward||reverse?2.2:4.0)));
+  const aim=turn*.40;steerAngle+=(aim-steerAngle)*(1-Math.exp(-dt*7));
+  yaw+=steerAngle*driveSpeed*dt/(r.key==='lifeguard'?1.0:2.0);
+  pos.x=clamp(pos.x+Math.sin(yaw)*driveSpeed*dt,-1.4,27);
+  pos.z=clamp(pos.z-Math.cos(yaw)*driveSpeed*dt,-134,125);
+  wheelPhase+=driveSpeed*dt/r.radius;
+  status.textContent='Free drive · '+Math.round(Math.abs(driveSpeed)*2.237)+' mph'+(autoDrive?' · Auto drive on':'');
+ }else if(steering)steerAngle=.36*Math.sin(clock.value*1.9);else steerAngle*=Math.exp(-dt*6);
  stepRide(state,pos.x,pos.z,yaw,r,dt);
  const depths=tireDepths(pos.x,pos.z,yaw,r);
  if(running&&state.depth>.08)status.textContent='Tire in hole · Independent suspension active';
@@ -198,15 +246,15 @@ function loop(now){
  oldTruck.position.set(pos.x,.015+state.heave,pos.z);
  const a=Math.acos(clamp(-Math.cos(view),-1,1)),candidate=clamp(Math.round(a/(pi/4)),0,4);
  if(sector<0||Math.abs(a-sector*pi/4)>pi/8+.08)sector=candidate;
- const keys=['front-sheriff','quarter-front-sheriff','side-sheriff','quarter-rear-sheriff','pickup'];
+ const keys=vehicleKeys(r);
  const key=keys[sector],flip=sector!==0&&sector!==4&&Math.sin(view)<0;
  const map=oldTexture(key,flip);
  if(oldTruck.material.map!==map){oldTruck.material.map=map;oldTruck.material.needsUpdate=true;wheelFX.setAsset(key);}
- oldTruck.scale.set(Math.hypot(2.92*Math.cos(a),6.02*Math.sin(a))*1.07,2.68,1);
+ oldTruck.scale.set(Math.hypot(r.width*Math.cos(a),r.length*Math.sin(a))*1.07,r.height,1);
  oldTruck.material.rotation=state.roll*Math.cos(view)-state.pitch*Math.sin(view);wheelFX.setPhase(wheelPhase);
  R.setScissorTest(false);R.setClearColor(0x102329,1);R.clear(true,true,true);
  renderPanel(old,$('oldPanel'));renderPanel(modern,$('newPanel'));R.setScissorTest(false);
  requestAnimationFrame(loop);
 }
-window.__truckPrototype={model,state,pos,views,reset,get running(){return running},get driveDistance(){return driveDistance},get sector(){return sector}};
+window.__truckPrototype={get model(){return model},get vehicle(){return selected},get pos(){return pos},state,views,reset,chooseVehicle,get running(){return running},get manual(){return manual},get driveDistance(){return driveDistance},get sector(){return sector}};
 requestAnimationFrame(loop);

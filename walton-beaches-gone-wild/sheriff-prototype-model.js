@@ -1,7 +1,9 @@
+import {batchStaticMeshes} from './vehicle-batching.js';
 // Original procedural beach-patrol pickup, built for Walton Beaches Gone Wild.
 // All body panels, wheels, glazing, markings and suspension geometry are generated in code.
-export function createSheriffTruck(T){
-  const root=new T.Group();root.name='Walton patrol pickup - original 3D prototype';
+export function createSheriffTruck(T,kind='sheriff'){
+  const isCode=kind==='code';
+  const root=new T.Group();root.name=isCode?'Walton Code Compliance pickup':'Walton sheriff patrol pickup';
   const body=new T.Group();root.add(body);
   const mats={
     paint:new T.MeshPhysicalMaterial({color:0xd4d8db,metalness:.10,roughness:.34,clearcoat:.45,clearcoatRoughness:.22}),
@@ -35,7 +37,7 @@ export function createSheriffTruck(T){
       pic.onload=()=>{
         c.fillStyle='#d0d4d5';c.fillRect(0,0,w,h);c.drawImage(pic,0,0,w,h);
         // Reverse only the lettering on the opposite side, not the chassis or wheel arches.
-        if(mirrorLettering)for(const [x,y,pw,ph] of [[219,139,187,35],[249,181,138,20],[52,109,44,17]]){
+        if(mirrorLettering)for(const [x,y,pw,ph] of (isCode?[[242,138,233,33],[285,176,145,22],[53,109,46,17]]:[[219,139,187,35],[249,181,138,20],[52,109,44,17]])){
           c.save();c.translate(x+pw,y);c.scale(-1,1);c.drawImage(pic,x,y,pw,ph,0,0,pw,ph);c.restore();
         }
         map.needsUpdate=true;
@@ -45,11 +47,11 @@ export function createSheriffTruck(T){
     return {map,w,h};
   }
   // Absolute paths ensure the same materials work on /demo and the game root.
-  const sidePhoto=referencePhoto('side-sheriff',640,290);
-  const otherSidePhoto=referencePhoto('side-sheriff',640,290,true);
-  const frontPhoto=referencePhoto('front-sheriff',626,640);
-  const tailPhoto=referencePhoto('pickup',889,960);
-  const quarterPhoto=referencePhoto('quarter-rear-sheriff',531,308);
+  const sidePhoto=referencePhoto(isCode?'side-code':'side-sheriff',640,290);
+  const otherSidePhoto=referencePhoto(isCode?'side-code':'side-sheriff',640,290,true);
+  const frontPhoto=referencePhoto(isCode?'front-code':'front-sheriff',626,640);
+  const tailPhoto=referencePhoto(isCode?'code':'pickup',889,960);
+
   function photographic(ref,roughness=.38,gloss=.25){
     const mat=new T.MeshStandardMaterial({map:ref.map,color:0xf6f6f6,roughness,metalness:.06,envMapIntensity:gloss,
       emissive:0xffffff,emissiveMap:ref.map,emissiveIntensity:.18,side:T.DoubleSide});
@@ -144,7 +146,7 @@ export function createSheriffTruck(T){
   function sideSkin(side){
     const shape=new T.ShapeGeometry(sideShape,32),positions=shape.attributes.position,index=shape.index;
     const pos=[],uv=[];
-    const sideX=z=>interpolate([[-2.77,609],[-2.55,590],[-2.17,559],[-1.76,524],[-1.03,452],[-.10,351],[.08,327],[.9,232],[1.18,194],[1.79,132],[2.59,26],[2.77,10]],z);
+    const sideX=z=>interpolate(isCode?[[-2.77,622],[-2.55,607],[-2.17,572],[-1.76,535],[-1.03,467],[-.10,357],[.08,334],[.9,235],[1.18,198],[1.79,137],[2.59,29],[2.77,11]]:[[-2.77,609],[-2.55,590],[-2.17,559],[-1.76,524],[-1.03,452],[-.10,351],[.08,327],[.9,232],[1.18,194],[1.79,132],[2.59,26],[2.77,10]],z);
     const sideTop=z=>interpolate([[-2.77,1.25],[-2.55,1.40],[-2.17,1.44],[-.88,1.48],[1.18,1.42],[2.59,1.39],[2.77,1.29]],z);
     const photoTop=z=>interpolate([[-2.77,140],[-2.55,112],[-2.17,106],[-.88,114],[.86,115],[1.18,96],[2.59,98],[2.77,111]],z);
     function vertex(z,y){
@@ -212,7 +214,7 @@ export function createSheriffTruck(T){
     const a=[s*.985,1.455,-1.015],b=[s*.857,2.055,-.51],c=[s*.849,2.065,.93],d=[s*.983,1.45,1.13];
     // Photographic trim and reflections on the true sloped side glass.
     const photo=s===1?sidePhoto:otherSidePhoto,mat=sideGlassMat[s===1?1:0];
-    photoPatch(body,photo,mat,[d,a,b,c],[[199,117],[471,117],[395,34],[221,31]],8);
+    photoPatch(body,photo,mat,[d,a,b,c],isCode?[[202,115],[479,117],[407,34],[224,31]]:[[199,117],[471,117],[395,34],[221,31]],8);
     tube([a,b,c,d],.018,mats.paint);
     tube([[s*.98,1.455,-1.01],[s*.988,1.455,.02],[s*.983,1.455,1.14]],.014,mats.seal);
 
@@ -223,7 +225,7 @@ export function createSheriffTruck(T){
     roundBox(body,mats.polished,s*1.20,1.642,-.704,.194,.118,.013,.013);
   }
   photoPatch(body,frontPhoto,frontGlassMat,[[.98,1.472,-1.034],[-.98,1.472,-1.034],[-.857,2.055,-.516],[.857,2.055,-.516]],[[96,213],[531,213],[480,82],[152,82]],10);
-  photoPatch(body,tailPhoto,rearGlassMat,[[-.982,1.464,1.141],[.982,1.464,1.141],[.85,2.055,.936],[-.85,2.055,.936]],[[142,278],[748,278],[675,124],[213,124]],10);
+  photoPatch(body,tailPhoto,rearGlassMat,[[-.982,1.464,1.141],[.982,1.464,1.141],[.85,2.055,.936],[-.85,2.055,.936]],isCode?[[142,306],[755,306],[694,145],[199,145]]:[[142,278],[748,278],[675,124],[213,124]],10);
   tube([[-.98,1.472,-1.034],[0,1.465,-1.06],[.98,1.472,-1.034]],.018,mats.seal);
   for(const s of [-1,1]){
     rod([s*.12,1.50,-1.04],[s*.77,1.60,-.947],.014,mats.black);
@@ -235,7 +237,7 @@ export function createSheriffTruck(T){
   roundBox(body,mats.bed,0,.89,1.94,1.70,.12,1.67,.031);
   for(let i=0;i<14;i++)roundBox(body,mats.black,-.74+i*.112,.966,1.94,.038,.025,1.54,.005);
   roundBox(body,mats.bed,0,1.15,1.20,1.78,.48,.11,.027);
-  face(body,tailPhoto,bedPhotoMat,0,1.165,1.269,1.65,.42,[205,315,683,401]);
+  face(body,tailPhoto,bedPhotoMat,0,1.165,1.269,1.65,.42,(isCode?[167,318,726,421]:[205,315,683,401]));
   for(const s of [-1,1]){
     roundBox(body,mats.bed,s*.86,1.16,1.95,.10,.48,1.50,.018);
     roundBox(body,mats.black,s*.94,1.455,1.96,.19,.066,1.56,.022);
@@ -243,7 +245,7 @@ export function createSheriffTruck(T){
   }
   roundBox(body,mats.paint,0,1.20,2.70,2.0,.48,.15,.055);
   roundBox(body,mats.black,0,1.455,2.69,1.96,.072,.17,.022);
-  face(body,tailPhoto,rearMat,0,1.195,2.804,1.75,.484,[72,433,815,680]);
+  face(body,tailPhoto,rearMat,0,1.195,2.804,1.75,.484,(isCode?[74,446,816,736]:[72,433,815,680]));
   // The reference texture includes the recessed handle.
   // Grille, bumper, headlamps, tail lamps and grille protection.
   roundBox(body,mats.black,0,1.03,-2.77,1.37,.41,.14,.065);
@@ -253,7 +255,7 @@ export function createSheriffTruck(T){
   roundBox(body,mats.paint,0,.70,-2.78,2.06,.25,.24,.07);
   roundBox(body,mats.darkMetal,0,.63,-2.90,1.95,.105,.16,.033);
   roundBox(body,mats.black,0,.765,-2.928,1.09,.12,.042,.017);
-  face(body,frontPhoto,frontMat,0,1.048,-2.913,1.22,.32,[205,331,430,443],true);
+  face(body,frontPhoto,frontMat,0,1.048,-2.913,1.22,.32,(isCode?[133,325,498,447]:[205,331,430,443]),true);
   photoPatch(body,frontPhoto,frontMat,[[1.00,.65,-2.90],[.59,.65,-2.925],[.59,.86,-2.925],[1.00,.86,-2.90]],[[54,536],[159,536],[159,444],[66,444]],5);
   photoPatch(body,frontPhoto,frontMat,[[-.59,.65,-2.925],[-1.0,.65,-2.90],[-1.0,.86,-2.90],[-.59,.86,-2.925]],[[467,536],[569,536],[560,444],[467,444]],5);
   for(const s of [-1,1]){
@@ -261,14 +263,15 @@ export function createSheriffTruck(T){
     roundBox(body,mats.clear,s*.832,1.19,-2.80,.29,.29,.092,.033);
     face(body,frontPhoto,frontMat,s*.832,1.165,-2.86,.292,.327,s===1?[67,322,118,428]:[520,324,567,429],true);
     roundBox(body,mats.red,s*.925,1.16,2.76,.23,.43,.11,.035);
-    face(body,tailPhoto,rearMat,s*.932,1.16,2.841,.211,.415,s===1?[823,469,874,648]:[14,470,64,648]);
+    face(body,tailPhoto,rearMat,s*.932,1.16,2.841,.211,.415,isCode?(s===1?[818,500,873,697]:[15,501,71,697]):(s===1?[823,469,874,648]:[14,470,64,648]));
   }
   roundBox(body,mats.darkMetal,0,.70,2.77,2.06,.24,.31,.066);
-  face(body,tailPhoto,rearMat,0,.703,2.941,1.98,.228,[35,702,856,797]);
+  face(body,tailPhoto,rearMat,0,.703,2.941,1.98,.228,(isCode?[27,751,861,867]:[35,702,856,797]));
   roundBox(body,mats.black,0,.82,2.81,1.98,.06,.23,.025);
   // Receiver hitch and tow hardware.
   roundBox(body,mats.darkMetal,0,.53,2.824,.26,.14,.32,.018);
   roundBox(body,mats.black,0,.53,3.00,.128,.096,.019,.012);
+  if(!isCode){
   // Push bar bends around the front rather than a single black plane.
   for(const s of [-1,1]){
     tube([[s*.55,.61,-2.95],[s*.55,.83,-3.02],[s*.55,1.21,-3.00],[s*.55,1.45,-2.91]],.057,mats.black);
@@ -277,18 +280,19 @@ export function createSheriffTruck(T){
   rod([-.55,1.42,-2.91],[.55,1.42,-2.91],.048,mats.black);
   rod([-.56,.86,-3.01],[.56,.86,-3.01],.049,mats.black);
   roundBox(body,mats.black,0,.78,-3.035,.42,.11,.06,.015);
+  }
   // Light bar and antenna.
   roundBox(body,mats.black,0,2.165,.05,1.43,.085,.27,.025);
   for(const s of [-1,1]){
-    roundBox(body,s===-1?mats.red:mats.blue,s*.47,2.237,.05,.42,.102,.26,.031);
+    roundBox(body,isCode?mats.amber:(s===-1?mats.red:mats.blue),s*.47,2.237,.05,.42,.102,.26,.031);
     for(let j=0;j<4;j++)roundBox(body,mats.clear,s*(.30+j*.102),2.237,-.093,.036,.062,.014,.005);
   }
-  roundBox(body,mats.clear,0,2.237,.05,.40,.10,.26,.025);
+  roundBox(body,isCode?mats.amber:mats.clear,0,2.237,.05,.40,.10,.26,.025);
   rod([.59,2.095,.72],[.62,2.46,.79],.012,mats.black);
   // Roof light bar lenses have textured LED detail mounted on the
   // original solid bar, seen correctly from the front and rear.
-  face(body,frontPhoto,frontMat,0,2.237,-.098,1.37,.085,[176,14,452,36],true);
-  face(body,tailPhoto,rearMat,0,2.237,.196,1.37,.085,[240,23,650,42]);
+  face(body,frontPhoto,frontMat,0,2.237,-.098,1.37,.085,(isCode?[176,19,452,48]:[176,14,452,36]),true);
+  face(body,tailPhoto,rearMat,0,2.237,.196,1.37,.085,(isCode?[256,5,638,36]:[240,23,650,42]));
   // Each wheel has its own steer pivot, rolling axis, tire tread, hub and
   // suspension. The tread geometry is instanced to stay inexpensive.
   const tires=[];
@@ -328,7 +332,7 @@ export function createSheriffTruck(T){
     // convex, radial wheel skin. It rotates with each independent 3D wheel.
     const wheelPositions=[],wheelUV=[],wheelIndices=[],segments=72;
     const rings=[[0,.233],[.085,.235],[.22,.221],[.285,.187],[.38,.189],[.432,.148],[.453,.113]];
-    const cx=front?524:132,cy=front?229:229,pr=front?51:51;
+    const cx=isCode?(front?535:137):(front?524:132),cy=229,pr=51;
     for(let j=0;j<rings.length;j++)for(let i=0;i<=segments;i++){
       const [rr,xx]=rings[j],a=i*2*pi/segments,yy=rr*Math.cos(a),zz=rr*Math.sin(a);
       wheelPositions.push(side*xx,yy,zz);
@@ -341,6 +345,7 @@ export function createSheriffTruck(T){
     const springPts=[];for(let j=0;j<=90;j++){const a=j/90*pi*12;springPts.push([side*.66+.086*Math.cos(a),.54+j/90*.38,z+.086*Math.sin(a)])}
     tube(springPts,.017,mats.gold,body);
     rod([side*.66,.44,z],[side*.66,.93,z],.027,mats.darkMetal,body);
+    batchStaticMeshes(T,spin);
     tires.push({arm,pivot,spin,front,side,z});
   }
   // Apply chassis springs and individual wheel contacts; model remains
@@ -352,5 +357,6 @@ export function createSheriffTruck(T){
       t.pivot.rotation.y=t.front?-steer:0;t.spin.rotation.x=-wheelPhase;
     }
   }
+  batchStaticMeshes(T,body);
   return {root,body,tires,pose,materials:mats};
 }
