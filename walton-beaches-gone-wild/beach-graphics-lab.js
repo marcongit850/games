@@ -8,7 +8,7 @@ import {makeBeachGulls} from './beach-v2-gulls.js?v=1';
 const $=id=>document.getElementById(id), PI=Math.PI,clamp=T.MathUtils.clamp,time={value:0};
 const scene=new T.Scene();scene.background=new T.Color(0xadddef);scene.fog=new T.FogExp2(0xa9cbd9,.0027);
 const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<650?1.3:1.65));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.88;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;$('stage').appendChild(renderer.domElement);
+const maxPixelRatio=Math.min(devicePixelRatio,innerWidth<650?1.20:1.45);let pixelRatio=maxPixelRatio;renderer.setPixelRatio(pixelRatio);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.88;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;$('stage').appendChild(renderer.domElement);
 const camera=new T.PerspectiveCamera(57,1,.07,950);
 function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}addEventListener('resize',resize);resize();
 const loader=new T.TextureLoader();
@@ -67,7 +67,7 @@ const beach=new T.Mesh(g,sandMat);beach.receiveShadow=true;scene.add(beach);
 // alongside animated wave geometry, directional reflected sunlight and surf.
 const waterAtlas=tex('/assets/surfaces.webp',1,false);
 const wave=`float wave(vec2 p){float a=smoothstep(.10,2.5,-p.x);float f=1.-smoothstep(22.,31.,-p.x);return a*f*(.11*sin(p.x*1.82-t*2.18+sin(p.y*.32)*.85)+.035*sin(p.x*3.65+p.y*.78-t*3.4)+.018*sin(p.x*6.2-p.y*1.18-t*4.7));}`;
-const waterMat=new T.ShaderMaterial({side:T.DoubleSide,toneMapped:false,uniforms:{t:time,atlas:{value:waterAtlas}},vertexShader:`uniform float t;varying vec3 w; ${wave} void main(){w=(modelMatrix*vec4(position,1.)).xyz;float edgeOffset=.42+.26*sin(t*1.28+w.z*.19)+.10*sin(w.z*.86-t*.83);w.y=-.075+wave(w.xz)+.06*exp(-pow((w.x-edgeOffset)/.86,2.));gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,fragmentShader:`uniform float t;uniform sampler2D atlas;varying vec3 w;${noise}${wave}
+const waterMat=new T.ShaderMaterial({side:T.DoubleSide,toneMapped:false,uniforms:{t:time,atlas:{value:waterAtlas}},vertexShader:`uniform float t;varying vec3 w; ${wave} void main(){w=(modelMatrix*vec4(position,1.)).xyz;float edgeOffset=.42+.26*sin(t*1.28+w.z*.19)+.10*sin(w.z*.86-t*.83);float bed=w.x<0.?max(-4.,w.x*.135):-.115*exp(-w.x*.63);w.y=max(bed+.024,-.075+wave(w.xz)+.06*exp(-pow((w.x-edgeOffset)/.86,2.)));gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,fragmentShader:`uniform float t;uniform sampler2D atlas;varying vec3 w;${noise}${wave}
 vec2 tiled(vec2 x){return fract(x);}
 vec3 sampleAqua(vec2 uv){return texture2D(atlas,vec2(.008,.008)+tiled(uv)*.484).rgb;}
 float sampleFoam(vec2 uv){return texture2D(atlas,vec2(.508,.008)+tiled(uv)*.484).r;}
@@ -267,5 +267,14 @@ function step(dt){
  const yaw=player.yaw+orbit,off=camMode===0?new T.Vector3(1.1,3.15,8.5):camMode===1?new T.Vector3(7.9,2.7,2.7):new T.Vector3(-5.6,2.14,6.4);off.applyAxisAngle(new T.Vector3(0,1,0),yaw);
  desired.copy(truck.root.position).add(off);target.copy(truck.root.position).add(camMode===0?new T.Vector3(0,1.1,-8).applyAxisAngle(new T.Vector3(0,1,0),player.yaw):new T.Vector3(0,.85,-.95));camera.position.lerp(desired,frames===0?1:1-Math.exp(-dt*6));camera.lookAt(target);sun.position.set(player.x-11,20,player.z+7);sun.target.position.set(player.x+1,0,player.z-4);$('speed').textContent=Math.round(Math.abs(player.speed)*2.237);
 }
-function frame(now){let dt=Math.min(.045,Math.max(.001,(now-last)/1000));last=now;step(dt);renderer.render(scene,camera);frames++;requestAnimationFrame(frame)}requestAnimationFrame(frame);
+let perfElapsed=0,perfFrames=0,stableWindows=0;
+function frame(now){const elapsed=Math.max(.001,(now-last)/1000);last=now;const dt=Math.min(.065,elapsed);
+ if(!document.hidden){step(dt);renderer.render(scene,camera);frames++;perfElapsed+=Math.min(.45,elapsed);perfFrames++;
+  if(perfElapsed>=2.5&&perfFrames>=8){const rate=perfFrames/perfElapsed;
+   if(rate<26&&pixelRatio>.70){pixelRatio=Math.max(.70,pixelRatio*.84);renderer.setPixelRatio(pixelRatio);resize();stableWindows=0}
+   else if(rate>54&&pixelRatio<maxPixelRatio){if(++stableWindows>=3){pixelRatio=Math.min(maxPixelRatio,pixelRatio*1.10);renderer.setPixelRatio(pixelRatio);resize();stableWindows=0}}
+   else stableWindows=0;perfElapsed=0;perfFrames=0;
+  }
+ }requestAnimationFrame(frame)
+}requestAnimationFrame(frame);
 window.__waltonGraphics={scene,renderer,camera,people,get player(){return {...player}},get loaded(){return loaded},loadErrors,step,get frames(){return frames},reset};
