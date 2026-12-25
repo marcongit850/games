@@ -1,6 +1,6 @@
 import * as T from './three.module.min.js';
 import {makeBeachPerson} from './beach-person-model.js?v=1';
-import {makeBeachProps} from './beach-prop-models.js?v=1';
+import {makeBeachProps} from './beach-prop-models.js?v=2';
 import {batchStaticMeshes} from './vehicle-batching.js';
 const $=id=>document.getElementById(id),stage=$('stage'),status=$('status');
 let renderer;
@@ -72,22 +72,40 @@ put(equipment,props.chair('portable','blue'),11.75,-.9,faceWater);
 put(equipment,props.chair('portable','turquoise'),11.75,.12,faceWater);
 put(equipment,props.cooler(),12.5,.75,0);
 // Each sign has independently modeled backing and posts. All are inland.
-put(signs,props.sign('welcome'),17.35,-3.65,-Math.PI/2+.08);
-put(signs,props.sign('private'),17.1,-.95,-Math.PI/2);
-put(signs,props.sign('trespass'),17.1,1.15,-Math.PI/2+.03);
-put(signs,props.sign('onewalton'),17.3,3.42,-Math.PI/2-.05);
+const signObjects={};signObjects.welcome=put(signs,props.sign('welcome'),17.35,-3.65,-Math.PI/2+.08);
+signObjects.private=put(signs,props.sign('private'),17.1,-.95,-Math.PI/2);
+signObjects.trespass=put(signs,props.sign('trespass'),17.1,1.15,-Math.PI/2+.03);
+signObjects.onewalton=put(signs,props.sign('onewalton'),17.3,3.42,-Math.PI/2-.05);
 for(let row=0;row<2;row++)for(let i=0;i<10;i++)put(ghosts,props.chair('rental','blue'),8.2+row*1.42,-7.8-i*.87,faceWater);
 const people=[makeBeachPerson(T,'man'),makeBeachPerson(T,'woman')];people.forEach(a=>scene.add(a.root));
 function contactShadow(){const c=document.createElement('canvas');c.width=128;c.height=128;const x=c.getContext('2d'),g=x.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'rgba(56,47,27,.26)');g.addColorStop(.6,'rgba(56,47,27,.12)');g.addColorStop(1,'rgba(56,47,27,0)');x.fillStyle=g;x.fillRect(0,0,128,128);const m=new T.Mesh(new T.PlaneGeometry(.82,.60).rotateX(-Math.PI/2),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false}));m.position.y=.006;scene.add(m);return m}
 const contact=people.map(contactShadow);
 const configs={walkers:{title:'Beachgoers',note:'Two distinct characters · rigged limbs and planted feet',distance:4.7,angle:Math.PI-.45,eye:1.55},equipment:{title:'Beach equipment',note:'Real chair frames, stitched fabric, canopy ribs and coolers',distance:8.9,angle:-Math.PI*.42,eye:3.0},signs:{title:'Beach signs',note:'Solid signboards · posts behind the sign faces',distance:9.4,angle:-Math.PI/2+.10,eye:2.55},ghosts:{title:'Ghost chairs',note:'Twenty blue rental chairs · two water-facing rows',distance:12.6,angle:-Math.PI/2+.25,eye:3.4},scene:{title:'Full scene',note:'Walkers, beach furniture, signs and two rows of ghost chairs',distance:19.5,angle:-Math.PI*.24,eye:7.5}};
-let mode='walkers',walking=true,orbit=false,sim=0,zoom=1,angle=configs.walkers.angle,pitch=.18,targetAngle=angle,targetPitch=.18,last=performance.now(),drag=new Map(),prevDistance=0,smoothedTarget=new T.Vector3(4,1,0),actualDist=5,frame=0;
-function choose(m){if(!configs[m])return;mode=m;const c=configs[m];$('title').innerHTML=c.title+'<small>'+c.note+'</small>';for(const b of document.querySelectorAll('[data-mode]'))b.classList.toggle('active',b.dataset.mode===m);orbit=false;$('orbit').classList.remove('active');targetAngle=c.angle;targetPitch=m==='scene'?.30:m==='equipment'||m==='ghosts'?.24:m==='signs'?.12:.10;zoom=1;$('zoom').value='1';ghosts.visible=m==='scene'||m==='ghosts';status.textContent=walking?'Walking animation running':'Animation paused';}
+let selectedSign='welcome',mode='walkers',walking=true,orbit=false,sim=0,zoom=1,angle=configs.walkers.angle,pitch=.18,targetAngle=angle,targetPitch=.18,last=performance.now(),drag=new Map(),prevDistance=0,smoothedTarget=new T.Vector3(4,1,0),actualDist=5,frame=0;
+function chooseSign(id){
+ if(id!=='all'&&!signObjects[id])return;selectedSign=id;
+ for(const [key,o] of Object.entries(signObjects))o.visible=mode!=='signs'||id==='all'||key===id;
+ for(const b of document.querySelectorAll('[data-sign]'))b.classList.toggle('active',b.dataset.sign===id);
+ if(mode!=='signs')return;
+ let o=signObjects[id];$('title').innerHTML=(o?o.userData.sign.name:'All beach signs')+'<small>High-contrast painted faces · 3D frames and posts</small>';
+ targetAngle=o?o.rotation.y:-Math.PI/2;targetPitch=.03;zoom=1;$('zoom').value='1';orbit=false;$('orbit').classList.remove('active');
+}
+function choose(m){
+ if(!configs[m])return;mode=m;const c=configs[m];$('title').innerHTML=c.title+'<small>'+c.note+'</small>';
+ for(const b of document.querySelectorAll('[data-mode]'))b.classList.toggle('active',b.dataset.mode===m);
+ orbit=false;$('orbit').classList.remove('active');targetAngle=c.angle;targetPitch=m==='scene'?.30:m==='equipment'||m==='ghosts'?.24:m==='signs'?.12:.10;zoom=1;$('zoom').value='1';
+ ghosts.visible=m==='scene'||m==='ghosts';equipment.visible=m!=='signs';signs.visible=true;
+ for(let i=0;i<people.length;i++){people[i].root.visible=m!=='signs';contact[i].visible=m!=='signs'}
+ $('signPicker').hidden=m!=='signs';
+ if(m==='signs')chooseSign(selectedSign);else for(const o of Object.values(signObjects))o.visible=true;
+ status.textContent=m==='signs'?'Choose a sign to see its lettering':walking?'Walking animation running':'Animation paused';
+}
+for(const b of document.querySelectorAll('[data-sign]'))b.onclick=()=>chooseSign(b.dataset.sign);
 for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>choose(b.dataset.mode);
 $('play').onclick=()=>{walking=!walking;$('play').textContent=walking?'Pause walking':'Resume walking';status.textContent=walking?'Walking animation running':'Animation paused'};
 $('reset').onclick=()=>{sim=0;choose(mode)};
 $('orbit').onclick=()=>{orbit=!orbit;$('orbit').classList.toggle('active',orbit)};
-for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>{orbit=false;$('orbit').classList.remove('active');const sign=mode==='signs';const v=b.dataset.view;if(v==='detail'){zoom=1.48;$('zoom').value=zoom;return}const props=sign||mode==='equipment'||mode==='ghosts';targetAngle=v==='front'?(props?-Math.PI/2:Math.PI):v==='rear'?(props?Math.PI/2:0):(props?0:Math.PI/2);targetPitch=.08};
+for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>{orbit=false;$('orbit').classList.remove('active');const sign=mode==='signs';const v=b.dataset.view;if(v==='detail'){zoom=1.48;$('zoom').value=zoom;return}const props=sign||mode==='equipment'||mode==='ghosts';const front=sign&&selectedSign!=='all'?signObjects[selectedSign].rotation.y:props?-Math.PI/2:Math.PI;targetAngle=v==='front'?front:v==='rear'?front+Math.PI:front+Math.PI/2;targetPitch=.08};
 $('zoom').oninput=()=>zoom=Number($('zoom').value);
 stage.addEventListener('pointerdown',e=>{drag.set(e.pointerId,{x:e.clientX,y:e.clientY});stage.setPointerCapture(e.pointerId);orbit=false;$('orbit').classList.remove('active');if(drag.size===2){const [a,b]=[...drag.values()];prevDistance=Math.hypot(a.x-b.x,a.y-b.y)}});
 stage.addEventListener('pointermove',e=>{if(!drag.has(e.pointerId))return;let old=drag.get(e.pointerId);drag.set(e.pointerId,{x:e.clientX,y:e.clientY});if(drag.size===2){let[a,b]=[...drag.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(prevDistance>0)zoom=T.MathUtils.clamp(zoom*d/Math.max(1,prevDistance),.65,1.6);prevDistance=d;$('zoom').value=zoom}else{targetAngle-=(e.clientX-old.x)*.008;targetPitch=T.MathUtils.clamp(targetPitch+(e.clientY-old.y)*.005,-.03,.80)}});
@@ -106,10 +124,10 @@ window.__beachStudio={people,props,equipment,signs,ghosts,scene,camera,choose,ge
 let pathHeading=0;
 function run(now){const dt=Math.min(.06,(now-last)/1000);last=now;timer.value+=dt;if(walking)sim+=dt;
  for(let i=0;i<people.length;i++){let p=walkPath(sim,i),a=people[i];a.root.position.set(p.x,0,p.z);a.root.rotation.y=p.yaw;a.animate(sim,true,i*.17);contact[i].position.x=p.x;contact[i].position.z=p.z;if(i===0)pathHeading=p.yaw}
- const focus=mode==='walkers'?people[0].root.position.clone().add(people[1].root.position).multiplyScalar(.5).setY(.94):mode==='equipment'?new T.Vector3(9.2,.85,.15):mode==='signs'?new T.Vector3(17.2,1.35,.0):mode==='ghosts'?new T.Vector3(8.9,.55,-11.8):new T.Vector3(10.8,.8,-4.7);
+ const focusedSign=mode==='signs'&&selectedSign!=='all'?signObjects[selectedSign]:null;const focus=focusedSign?focusedSign.position.clone().setY(focusedSign.userData.sign.y):mode==='walkers'?people[0].root.position.clone().add(people[1].root.position).multiplyScalar(.5).setY(.94):mode==='equipment'?new T.Vector3(9.2,.85,.15):mode==='signs'?new T.Vector3(17.2,1.35,.0):mode==='ghosts'?new T.Vector3(8.9,.55,-11.8):new T.Vector3(10.8,.8,-4.7);
  if(orbit)targetAngle+=dt*.35;angle+=(targetAngle-angle)*(1-Math.exp(-dt*8));pitch+=(targetPitch-pitch)*(1-Math.exp(-dt*7));
- smoothedTarget.lerp(focus,1-Math.exp(-dt*5));let d=configs[mode].distance/zoom*(camera.aspect<.9?1.34:1);actualDist+=(d-actualDist)*(1-Math.exp(-dt*6));let a=angle+(mode==='walkers'?pathHeading:0),h=actualDist*Math.cos(pitch);
+ smoothedTarget.lerp(focus,1-Math.exp(-dt*5));const vfov=Math.tan(camera.fov*Math.PI/360);let fit=focusedSign?Math.max(focusedSign.userData.sign.w/(2*vfov*camera.aspect)*1.25,focusedSign.userData.sign.h/(2*vfov)*1.58):configs[mode].distance*(camera.aspect<.9?1.34:1);let d=fit/zoom;actualDist+=(d-actualDist)*(1-Math.exp(-dt*6));let a=angle+(mode==='walkers'?pathHeading:0),h=actualDist*Math.cos(pitch);
  camera.position.set(smoothedTarget.x+Math.sin(a)*h,smoothedTarget.y+actualDist*Math.sin(pitch)+.12,smoothedTarget.z+Math.cos(a)*h);camera.lookAt(smoothedTarget);
  renderer.render(scene,camera);frame++;requestAnimationFrame(run)
 }
-const initial=new URLSearchParams(location.search).get('mode');choose(configs[initial]?initial:'walkers');smoothedTarget.copy(mode==='walkers'?new T.Vector3(4,1,2.5):mode==='equipment'?new T.Vector3(9,.85,0):mode==='signs'?new T.Vector3(17,1.35,0):mode==='ghosts'?new T.Vector3(8.9,.55,-11.8):new T.Vector3(10,.8,-4.7));requestAnimationFrame(run);
+const initial=new URLSearchParams(location.search).get('mode');choose(configs[initial]?initial:'walkers');const signRequested=new URLSearchParams(location.search).get('sign');if(mode==='signs'&&signRequested)chooseSign(signRequested);smoothedTarget.copy(mode==='walkers'?new T.Vector3(4,1,2.5):mode==='equipment'?new T.Vector3(9,.85,0):mode==='signs'&&selectedSign!=='all'?signObjects[selectedSign].position.clone().setY(signObjects[selectedSign].userData.sign.y):mode==='signs'?new T.Vector3(17,1.35,0):mode==='ghosts'?new T.Vector3(8.9,.55,-11.8):new T.Vector3(10,.8,-4.7));requestAnimationFrame(run);

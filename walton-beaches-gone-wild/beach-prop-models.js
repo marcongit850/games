@@ -109,24 +109,72 @@ export function makeBeachProps(T){
  }
  function sign(type){
   const g=new T.Group(),c=document.createElement('canvas');
-  let w=1.2,h=.68,y=1.44,style={bg:'#f1f1e6',border:'#244557',text:'#15384d',lines:['PRIVATE BEACH','NO TRESPASSING']};
-  if(type==='welcome'){w=2.42;h=1.22;y=1.82;style={bg:'#f2e5ce',border:'#226b78',text:'#174d63',lines:['WELCOME TO','WALTON COUNTY','BEACHES']}}
-  if(type==='onewalton'){w=1.6;h=.82;y=1.54;style={bg:'#133b47',border:'#87c7b4',text:'#ffffff',lines:['ONE WALTON','onewalton.com']}}
-  if(type==='trespass'){w=.82;h=.62;y=1.27;style={bg:'#f6f3e7',border:'#af262e',text:'#9b2226',lines:['NO','TRESPASSING','PRIVATE PROPERTY']}}
-  c.width=1024;c.height=Math.round(1024*h/w);const ctx=c.getContext('2d');ctx.fillStyle=style.bg;ctx.fillRect(0,0,c.width,c.height);
-  ctx.strokeStyle=style.border;ctx.lineWidth=17;ctx.strokeRect(22,22,c.width-44,c.height-44);ctx.strokeStyle=style.border;ctx.lineWidth=4;ctx.strokeRect(39,39,c.width-78,c.height-78);
-  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=style.text;
-  const rows=style.lines;
-  rows.forEach((txt,i)=>{const size=type==='welcome'?(i===0?95:i===1?121:108):type==='trespass'?(i===2?66:135):type==='onewalton'?(i===0?105:98):i===0?108:85;ctx.font='bold '+size+'px Arial, Helvetica, sans-serif';ctx.fillText(txt,c.width/2,c.height*(.5+(i-(rows.length-1)/2)*(rows.length===3?.225:.24)),c.width*.88)});
-  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;const f=new T.MeshStandardMaterial({map:t,roughness:.72});const edge=mat(type==='onewalton'?0x234651:0xd9d2c0,.82);
-  box(g,edge,0,y,0,w,h,.055);
-  // The face sits in front of the board and the posts sit entirely behind it.
-  mesh(g,new T.PlaneGeometry(w*.996,h*.996),f,0,y,.0291);
-  const n=type==='welcome'||type==='onewalton'?2:1;
-  for(let i=0;i<n;i++){let x=n===1?0:(i===0?-1:1)*w*.34;
-    box(g,grayWood,x,(y+h*.43)/2,-.088,.10,y+h*.43,.10);
-    for(let b of [-1,1])sphere(g,metal,x,y+b*h*.31,.035,.009,.009,.007);
-  }g.name=style.lines.join(' ');return g;
+  const data={
+   welcome:{w:2.72,h:1.26,y:1.83,bg:'#f5e9d0',ink:'#123e50',rim:'#286876',edge:0x285c63,lines:['WELCOME TO','WALTON COUNTY','BEACHES'],name:'Welcome to Walton County Beaches'},
+   private:{w:1.50,h:.82,y:1.47,bg:'#fffcf1',ink:'#17364a',rim:'#193d50',edge:0x1c4356,lines:['PRIVATE BEACH','NO TRESPASSING'],name:'Private Beach'},
+   trespass:{w:1.12,h:.78,y:1.34,bg:'#fffdf4',ink:'#9d1b26',rim:'#ad2630',edge:0xa2222c,lines:['NO','TRESPASSING','PRIVATE PROPERTY'],name:'No Trespassing'},
+   onewalton:{w:1.93,h:.93,y:1.56,bg:'#113f4c',ink:'#ffffff',rim:'#69bdab',edge:0x173e48,lines:['ONE WALTON','onewalton.com'],name:'OneWalton.com'}
+  };
+  const d=data[type]||data.private,{w,h,y}=d;
+  c.width=2048;c.height=Math.round(c.width*h/w);const x=c.getContext('2d'),W=c.width,H=c.height;
+  x.fillStyle=d.bg;x.fillRect(0,0,W,H);
+  function fill(txt,cy,sz,color,maxW=W*.88,weight='bold'){
+   x.font=weight+' '+sz+'px Arial, Helvetica, Liberation Sans, sans-serif';
+   while(x.measureText(txt).width>maxW&&sz>20){sz-=2;x.font=weight+' '+sz+'px Arial, Helvetica, Liberation Sans, sans-serif'}
+   x.textAlign='center';x.textBaseline='middle';x.fillStyle=color;x.fillText(txt,W/2,H*cy);
+  }
+  function border(col){
+   x.strokeStyle=col;x.lineWidth=H*.038;x.strokeRect(H*.030,H*.030,W-H*.060,H-H*.060);
+   x.lineWidth=H*.009;x.strokeRect(H*.072,H*.072,W-H*.144,H-H*.144);
+  }
+  if(type==='welcome'){
+   // A coastal, painted timber entrance sign with a broad navy/teal header.
+   x.fillStyle=d.rim;x.fillRect(H*.09,H*.09,W-H*.18,H*.225);
+   fill('WELCOME TO',.206,H*.17,'#fffdf2',W*.82);
+   fill('WALTON COUNTY',.495,H*.29,d.ink,W*.88);
+   fill('BEACHES',.75,H*.28,d.ink,W*.74);
+   // A restrained Gulf-wave detail at the base, well clear of the text.
+   x.strokeStyle='#5e9f9c';x.lineWidth=H*.017;
+   for(let j=0;j<2;j++){x.beginPath();for(let i=0;i<=200;i++){let t=i/200,X=W*(.12+.76*t),Y=H*(.877+j*.023)+Math.sin(t*Math.PI*8)*H*.006;i?x.lineTo(X,Y):x.moveTo(X,Y)}x.stroke()}
+   border(d.rim);
+  }else if(type==='private'){
+   x.fillStyle=d.rim;x.fillRect(H*.09,H*.09,W-H*.18,H*.44);
+   fill('PRIVATE BEACH',.305,H*.31,'#fffef6',W*.84);
+   fill('NO TRESPASSING',.731,H*.25,'#9b1f2a',W*.88);
+   border(d.rim);
+  }else if(type==='trespass'){
+   x.fillStyle=d.rim;x.fillRect(H*.09,H*.09,W-H*.18,H*.61);
+   fill('NO',.23,H*.25,'#ffffff',W*.85);
+   fill('TRESPASSING',.492,H*.245,'#ffffff',W*.82);
+   fill('PRIVATE PROPERTY',.824,H*.16,'#233b43',W*.83);
+   border(d.rim);
+  }else{
+   fill('ONE WALTON',.34,H*.29,'#fffdf4',W*.88);
+   x.fillStyle='#69bdab';x.fillRect(W*.145,H*.557,W*.71,H*.018);
+   fill('onewalton.com',.752,H*.255,'#e0f2e9',W*.87);
+   border(d.rim);
+  }
+  // The image is the actual +Z face of a thick board, rather than a plane
+  // competing with a second coplanar box face. No depth flicker at any range.
+  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=16;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;
+  const front=new T.MeshStandardMaterial({map:t,roughness:.72,emissive:new T.Color(0xffffff),emissiveMap:t,emissiveIntensity:.25});
+  const edge=mat(d.edge,.84),back=type==='welcome'?grayWood:mat(0x9eaaa7,.8);
+  const depth=type==='welcome'?.090:.060;
+  mesh(g,new T.BoxGeometry(w,h,depth),[edge,edge,edge,edge,front,back],0,y,0);
+  // Real solid trim around the perimeter, worn wooden posts, and bolts.
+  const trim=type==='welcome'?mat(0x22545e,.83):mat(d.edge,.7),bf=depth*.5+.007,rail=type==='welcome'?.037:.019;
+  box(g,trim,0,y+h*.5-rail*.5,bf,w,rail,.022);
+  box(g,trim,0,y-h*.5+rail*.5,bf,w,rail,.022);
+  for(const side of [-1,1])box(g,trim,side*(w*.5-rail*.5),y,bf,rail,h,.022);
+  const posts=type==='welcome'||type==='onewalton'?2:1;
+  for(let i=0;i<posts;i++){let at=posts===1?0:(i===0?-1:1)*w*.36,postWidth=type==='welcome'?.135:.086,top=y+h*.46;
+   box(g,grayWood,at,top/2,-depth*.5-postWidth*.5-.008,postWidth,top,postWidth);
+   // Bolt heads use the actual board front, close to the corners rather
+   // than sitting over words. The supporting posts never cover the lettering.
+   for(const s of [-1,1])sphere(g,metal,at,y+s*h*.424,depth*.5+.006,.009,.009,.006)
+  }
+  g.name=d.name;g.userData.sign={type:type,w,h,y,name:d.name};g.userData.faceTexture=t;
+  return g;
  }
  return {chair,umbrella,canopy,cooler,towel,castle,sign,materials:{blue,ivory,orange,turquoise,naturalWood,metal,sand}};
 }
