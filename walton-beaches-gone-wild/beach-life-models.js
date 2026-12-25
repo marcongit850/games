@@ -1,5 +1,5 @@
 // Solid, photo-textured models for the new beach activity studio.
-import {makeBeachPerson} from './beach-person-model.js?v=4';
+import {makeBeachPerson} from './beach-person-model.js?v=5';
 export function makeBeachDog(T){
  const root=new T.Group();root.name='Golden retriever';
  const photo=new T.Texture(),ready={value:0};photo.colorSpace=T.SRGBColorSpace;

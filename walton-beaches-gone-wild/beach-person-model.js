@@ -2,6 +2,27 @@
 // Positions/normals for the texture projection are in the bind pose, so the
 // same face and clothes stay attached to the character during every step.
 const DATA={
+ girl:{
+ height:1.25,size:[1254,1254],views:[[313,9,594],[937,11,593],[309,636,1230],[947,636,1230]],
+ colors:{skin:0xc18a6f,shirt:0xd45a58,shorts:0x31b4af,feet:0xb89378,head:0xb9876d,hat:0x493728},
+ head:[[9,1,308,310],[18,20,286,349],[28,31,276,358],[42,36,274,361],[57,38,273,360],[70,35,274,365],[85,34,279,359],[100,24,285,350],[109,14,294,333],[119,9,298,328]],
+ torso:[[105,17,289,336],[120,33,279,333],[132,47,275,340],[150,49,271,346],[175,47,276,353],[200,44,284,357],[225,40,288,359],[250,40,283,359],[275,46,276,355],[288,47,277,354],[302,29,284,344]],
+ pelvis:[[281,47,275,355],[294,53,269,353],[316,61,271,351],[335,59,276,347],[345,44,282,344],[352,17,293,332]],
+ arms:[[47,138,301],[65,181,305],[86,231,313],[106,286,317],[118,320,320],[120,345,322]],
+ legs:[[32,338,312],[35,391,308],[42,456,299],[42,515,299],[42,571,299],[43,580,302]],
+ feet:[[569,11,279,317],[579,15,278,337],[586,20,279,363],[592,20,281,372],[594,2,303,313]]
+ },
+ boy:{
+ height:1.34,size:[1254,1254],views:[[313,11,608],[940,12,607],[307,636,1238],[938,637,1237]],
+ colors:{skin:0xc18c70,shirt:0x1756ab,shorts:0x202d50,feet:0xb58f75,head:0xb78a70,hat:0x493728},
+ head:[[11,1,303,307],[19,20,279,342],[30,33,266,351],[45,36,261,354],[61,37,263,357],[75,35,275,354],[90,25,284,351],[104,16,292,341],[117,10,297,328]],
+ torso:[[104,16,290,335],[120,35,283,332],[135,49,274,335],[153,52,270,341],[175,48,270,348],[200,45,273,350],[225,42,277,352],[250,42,280,353],[275,49,273,352],[295,48,269,351],[310,30,278,342]],
+ pelvis:[[288,48,269,352],[312,57,268,351],[340,63,268,347],[365,61,270,343],[390,55,277,341],[400,16,289,329]],
+ arms:[[50,142,300],[67,187,304],[88,236,308],[107,286,312],[121,320,315],[122,351,319]],
+ legs:[[32,374,309],[36,419,304],[43,482,296],[44,539,294],[44,584,294],[46,593,298]],
+ feet:[[579,10,275,334],[588,14,272,350],[598,20,272,365],[607,20,273,366],[608,1,292,301]]
+ },
+
  man:{
   height:1.79,size:[1247,1261],views:[[298,10,579],[931,11,579],[296,637,1217],[945,637,1217]],
   colors:{skin:0xb68160,shirt:0x9abbd0,shorts:0xbca482,feet:0x554842,head:0xb68160,hat:0x263451},
@@ -58,7 +79,7 @@ const DATA={
 };
 const lerp=(a,b,t)=>a+(b-a)*t;
 const piece=(a,x)=>{for(let j=1;j<a.length;j++)if(x<=a[j][0]){let p=a[j-1],q=a[j];return lerp(p[1],q[1],(x-p[0])/(q[0]-p[0]||1))}return a.at(-1)[1]};
-const PHOTO_CACHE=new Map();
+const PHOTO_CACHE=new Map(),GEOMETRY_CACHE=new Map();
 export function makeBeachPerson(T,id='man',detail='full'){
  const D=DATA[id],root=new T.Group();root.name='Beachgoer '+id;
  const [base,back,right,left]=D.views,H=D.height,S=H/(base[2]-base[1]),SS=H/(right[2]-right[1]);
@@ -111,17 +132,18 @@ export function makeBeachPerson(T,id='man',detail='full'){
  const meshes=[];
  function idx(n,m){let a=[];for(let j=0;j<m;j++)for(let i=0;i<n;i++){let q=j*(n+1)+i;a.push(q,q+1,q+n+1,q+1,q+n+2,q+n+1)}return a}
  function add(pos,index,k,weightFn){
-  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setIndex(index);geo.computeVertexNormals();
+  const cacheKey=id+'|'+detail+'|'+meshes.length;let geo=GEOMETRY_CACHE.get(cacheKey);if(!geo){geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setIndex(index);geo.computeVertexNormals();
   geo.setAttribute('photoPosition',new T.Float32BufferAttribute(pos,3));geo.setAttribute('photoNormal',new T.Float32BufferAttribute(geo.attributes.normal.array.slice(),3));
   const ids=[],weights=[];
   for(let i=0;i<pos.length;i+=3){const w=weightFn(pos[i],pos[i+1],pos[i+2]);let sum=w.reduce((a,b)=>a+b[1],0)||1;
    for(let j=0;j<4;j++){ids.push(w[j]?.[0]??0);weights.push((w[j]?.[1]??0)/sum)}
   }
-  geo.setAttribute('skinIndex',new T.Uint16BufferAttribute(ids,4));geo.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));
+  geo.setAttribute('skinIndex',new T.Uint16BufferAttribute(ids,4));geo.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));GEOMETRY_CACHE.set(cacheKey,geo);}
   const mesh=new T.SkinnedMesh(geo,material(k));mesh.name=id+' '+k;mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;root.add(mesh);mesh.bind(skeleton);meshes.push(mesh);return mesh;
  }
  function smooth(a,b,x){let t=T.MathUtils.clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)}
  function bodyRows(rows,k,weights,xOffset=0,exponent=.88,N=56){
+  if(GEOMETRY_CACHE.has(id+'|'+detail+'|'+meshes.length))return add(null,null,k,weights);
   if(detail==='crowd')N=Math.max(24,Math.floor(N*.60));
   const R=rows.map(([v,w,b,f])=>[py(v),w*S,pz(b),pz(f)]).sort((a,b)=>a[0]-b[0]),M=R.length*(detail==='crowd'?3:5),P=[];
   for(let j=0;j<=M;j++){const y=lerp(R[0][0],R.at(-1)[0],j/M),[w,b,f]=[1,2,3].map(i=>piece(R.map(q=>[q[0],q[i]]),y));
@@ -145,6 +167,7 @@ export function makeBeachPerson(T,id='man',detail='full'){
  // Elliptical loft, with anatomy-specific widths at shoulder, elbow, calf,
  // ankle and hand rather than using a stick/cylinder model.
  function limb(points,profile,k,skeletonWeights){
+  if(GEOMETRY_CACHE.has(id+'|'+detail+'|'+meshes.length))return add(null,null,k,skeletonWeights);
   const c=new T.CatmullRomCurve3(points,false,'centripetal'),N=detail==='crowd'?24:36,M=detail==='crowd'?36:64,P=[],Ts=[];
   for(let j=0;j<=M;j++){let t=j/M,A=c.getPointAt(t),dir=c.getTangentAt(t).normalize(),ref=new T.Vector3(0,0,1);
    let h=ref.cross(dir).normalize(),v=dir.clone().cross(h).normalize(),rx=piece(profile.map(a=>[a[0],a[1]]),t)*S,ry=piece(profile.map(a=>[a[0],a[2]]),t)*S;
@@ -158,7 +181,7 @@ export function makeBeachPerson(T,id='man',detail='full'){
   // the arm swings and avoids the visible open tube of an uncapped loft.
   const shoulderCap=a.a[0].clone();shoulderCap.x*=.70;shoulderCap.y+=.035;
   const armPoints=[shoulderCap,...a.a];
-  limb(armPoints,[[0,0.5,0.5],[.045,12,14],[.11,20,19],[.20,19,18],[.33,16,16],[.47,14,13],[.59,15,13],[.70,12,10],[.80,8,8],[.89,11,9],[.96,10,8],[1,.5,.5]],id==='fisherman'?'shirt':'skin',(x,y,z)=>{
+  limb(armPoints,[[0,0.5,0.5],[.045,12,14],[.11,20,19],[.20,19,18],[.33,16,16],[.47,14,13],[.59,15,13],[.70,12,10],[.80,8,8],[.89,11,9],[.96,10,8],[1,.5,.5]],['fisherman','girl','boy'].includes(id)?'shirt':'skin',(x,y,z)=>{
    let w=1-smooth(e.pos.y-.04,e.pos.y+.04,y),hW=1-smooth(h.pos.y-.028,h.pos.y+.025,y),attach=smooth(u.pos.y-.04,u.pos.y+.055,y);
    return [[spine.index,attach],[u.index,(1-attach)*(1-w)],[e.index,(1-attach)*w*(1-hW)],[h.index,(1-attach)*w*hW]];
   });
@@ -257,6 +280,8 @@ export function makeBeachPerson(T,id='man',detail='full'){
     a.h.b.rotation.set(.10*Math.sin(f*Math.PI*2),0,0);
    }
    for(const l of legs){const q=tt*1.35+(l.s>0?0:Math.PI);l.t.b.rotation.x=.16*Math.sin(q);l.k.b.rotation.x=-.12-.095*Math.cos(q);l.f.b.rotation.x=.18;}
+  }else if(type==='castle'){
+   spine.b.rotation.x=.34;neck.b.rotation.x=.26;for(const l of legs){l.t.b.rotation.set(1.52,0,l.s*.24);l.k.b.rotation.set(-1.64,0,0);l.f.b.rotation.x=.20;}for(const a of arms){a.u.b.rotation.set(.48+.12*Math.sin(tt*.5+a.s),0,-a.s*.08);a.e.b.rotation.set(.55+.16*Math.sin(tt*.5+a.s),0,0);}
   }else if(type==='sit'){
    spine.b.rotation.x=-.10;neck.b.rotation.x=.06+.025*Math.sin(tt*.20);
    for(const l of legs){l.t.b.rotation.set(1.62,0,l.s*.05);l.k.b.rotation.set(-1.08,0,0);l.f.b.rotation.x=-.54;}
