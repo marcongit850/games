@@ -1,0 +1,270 @@
+// Original procedural beach-patrol pickup, built for Walton Beaches Gone Wild.
+// All body panels, wheels, glazing, markings and suspension geometry are generated in code.
+export function createSheriffTruck(T){
+  const root=new T.Group();root.name='Walton patrol pickup - original 3D prototype';
+  const body=new T.Group();root.add(body);
+  const mats={
+    paint:new T.MeshPhysicalMaterial({color:0xf1f3f3,metalness:.18,roughness:.27,clearcoat:.85,clearcoatRoughness:.19}),
+    black:new T.MeshStandardMaterial({color:0x151a1c,metalness:.20,roughness:.61}),
+    rubber:new T.MeshStandardMaterial({color:0x18191a,roughness:.94}),
+    tread:new T.MeshStandardMaterial({color:0x242525,roughness:.91}),
+    alloy:new T.MeshStandardMaterial({color:0x969da1,metalness:.88,roughness:.29}),
+    polished:new T.MeshStandardMaterial({color:0xc1c6c9,metalness:.95,roughness:.22}),
+    darkMetal:new T.MeshStandardMaterial({color:0x333b3e,metalness:.75,roughness:.36}),
+    glass:new T.MeshPhysicalMaterial({color:0x263b48,metalness:.30,roughness:.12,clearcoat:1,clearcoatRoughness:.08,side:T.DoubleSide}),
+    seal:new T.MeshStandardMaterial({color:0x151c20,roughness:.63}),
+    bed:new T.MeshStandardMaterial({color:0x222728,roughness:.91}),
+    red:new T.MeshPhysicalMaterial({color:0xaf101b,metalness:.2,roughness:.19,clearcoat:.8}),
+    clear:new T.MeshPhysicalMaterial({color:0xd5ebf5,metalness:.57,roughness:.16,clearcoat:1}),
+    amber:new T.MeshPhysicalMaterial({color:0xd89126,roughness:.18,clearcoat:1}),
+    blue:new T.MeshPhysicalMaterial({color:0x1d4cac,roughness:.18,clearcoat:.9}),
+    green:new T.MeshPhysicalMaterial({color:0x164e31,roughness:.34,clearcoat:.7}),
+    gold:new T.MeshStandardMaterial({color:0xcaa044,metalness:.45,roughness:.33}),
+    silver:new T.MeshStandardMaterial({color:0x525d67,roughness:.3,metalness:.83})
+  };
+  const pi=Math.PI;
+  function mesh(g,geo,mat,x=0,y=0,z=0){
+    const m=new T.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;g.add(m);return m;
+  }
+  function roundBox(g,m,x,y,z,w,h,l,b=.035){
+    b=Math.min(b,w*.25,h*.25,l*.25);if(!(b>0))return mesh(g,new T.BoxGeometry(w,h,l),m,x,y,z);
+    const a=w/2-b,c=h/2-b,s=new T.Shape();
+    s.moveTo(-a,-c-b);s.lineTo(a,-c-b);s.quadraticCurveTo(a+b,-c-b,a+b,-c);
+    s.lineTo(a+b,c);s.quadraticCurveTo(a+b,c+b,a,c+b);s.lineTo(-a,c+b);
+    s.quadraticCurveTo(-a-b,c+b,-a-b,c);s.lineTo(-a-b,-c);s.quadraticCurveTo(-a-b,-c-b,-a,-c-b);
+    const geo=new T.ExtrudeGeometry(s,{depth:Math.max(.01,l-2*b),bevelEnabled:true,bevelSize:b*.48,bevelThickness:b,bevelSegments:3,steps:1,curveSegments:6});
+    geo.translate(0,0,-(l-2*b)/2);geo.computeVertexNormals();
+    return mesh(g,geo,m,x,y,z);
+  }
+  function pointPanel(points,mat,g=body){
+    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(points.flat(),3));
+    const indices=[];for(let i=1;i<points.length-1;i++)indices.push(0,i,i+1);
+    geo.setIndex(indices);geo.computeVertexNormals();return mesh(g,geo,mat);
+  }
+  function tube(points,r,mat,g=body){
+    return mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),Math.max(12,points.length*5),r,10,false),mat);
+  }
+  function rod(a,b,r,mat,g=body,segments=14){
+    const va=new T.Vector3(...a),vb=new T.Vector3(...b),d=vb.clone().sub(va),m=mesh(g,new T.CylinderGeometry(r,r,d.length(),segments),mat);
+    m.position.copy(va.add(vb).multiplyScalar(.5));m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());return m;
+  }
+  // Smooth longitudinal loft. Cross sections specify their overall width,
+  // top/bottom height and the shoulders, making the bonnet and roof curved.
+  function loft(sections,mat){
+    const v=[],idx=[],n=12;
+    for(const [z,w,lo,hi] of sections){
+      const q=[[-w*.82,lo],[-w*.97,lo+(hi-lo)*.16],[-w,lo+(hi-lo)*.49],[-w*.94,hi-.035],[-w*.74,hi-.012],[-w*.36,hi],[w*.36,hi],[w*.74,hi-.012],[w*.94,hi-.035],[w,lo+(hi-lo)*.49],[w*.97,lo+(hi-lo)*.16],[w*.82,lo]];
+      for(const [x,y] of q)v.push(x,y,z);
+    }
+    for(let j=0;j<sections.length-1;j++)for(let i=0;i<n;i++){
+      const k=j*n+i,l=j*n+(i+1)%n;idx.push(k,k+n,l,l,k+n,l+n);
+    }
+    for(let j=1;j<n-1;j++){idx.push(0,j,j+1);const k=(sections.length-1)*n;idx.push(k,k+j+1,k+j)}
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.setIndex(idx);g.computeVertexNormals();
+    return mesh(body,g,mat);
+  }
+  // Ladder frame and drivetrain sit in the gap under the body rather
+  // than a single solid box across the wheels.
+  for(const x of [-.53,.53])roundBox(body,mats.darkMetal,x,.52,.05,.14,.25,4.72,.025);
+  for(const z of [-1.68,-.1,1.75])roundBox(body,mats.darkMetal,0,.49,z,1.3,.17,.18,.02);
+  roundBox(body,mats.black,0,.65,-.60,1.45,.32,3.0,.06);
+  roundBox(body,mats.darkMetal,0,.57,1.72,.54,.25,.37,.025);
+  rod([0,.57,-1.48],[0,.57,1.72],.062,mats.silver);
+  // A shaped side shell includes actual openings for the four wheels.
+  const sideShape=new T.Shape();
+  sideShape.moveTo(-2.76,1.25);sideShape.lineTo(-2.55,1.40);sideShape.lineTo(-2.17,1.44);sideShape.lineTo(-.88,1.48);
+  sideShape.lineTo(1.18,1.42);sideShape.lineTo(2.59,1.39);sideShape.lineTo(2.77,1.29);sideShape.lineTo(2.77,.69);
+  const archR=.565,archY=.49,axles=[-1.76,1.79],aa=Math.asin((.69-archY)/archR);
+  function arch(z){
+    for(let k=0;k<=20;k++){const a=aa+(pi-2*aa)*k/20;sideShape.lineTo(z+archR*Math.cos(a),archY+archR*Math.sin(a));}
+  }
+  arch(1.79);sideShape.lineTo(-1.76+archR*Math.cos(aa),.69);arch(-1.76);sideShape.lineTo(-2.76,.69);sideShape.closePath();
+  for(const side of [-1,1]){
+    const geo=new T.ExtrudeGeometry(sideShape,{depth:.085,bevelEnabled:true,bevelSegments:3,bevelThickness:.014,bevelSize:.019,curveSegments:14});
+    const a=geo.attributes.position;
+    for(let i=0;i<a.count;i++){const z=a.getX(i),y=a.getY(i),d=a.getZ(i);a.setXYZ(i,side*(.94+d),y,z);}
+    if(side===1)geo.applyMatrix4(new T.Matrix4().makeScale(1,1,1));
+    geo.computeVertexNormals();
+    const panelMat=mats.paint.clone();panelMat.side=T.DoubleSide;
+    mesh(body,geo,panelMat);
+    for(const z of axles){
+      const pts=[];for(let k=0;k<=24;k++){const a=aa+(pi-2*aa)*k/24;pts.push([side*1.044,archY+(archR+.036)*Math.sin(a),z+(archR+.036)*Math.cos(a)])}
+      tube(pts,.036,mats.black);
+    }
+    roundBox(body,mats.black,side*1.01,.64,-.16,.16,.09,2.18,.035);
+    // Subtle recessed door seams and working-looking handles.
+    for(const z of [-1.03,.08,1.12]){
+      tube([[side*1.042,.74,z],[side*1.044,1.10,z],[side*1.033,1.46,z]],.009,mats.seal);
+    }
+    for(const z of [-.12,.96])roundBox(body,mats.darkMetal,side*1.059,1.36,z,.037,.067,.23,.016);
+    // Separate running boards and step texture.
+    roundBox(body,mats.black,side*1.095,.48,-.05,.25,.09,2.06,.027);
+    for(let i=0;i<9;i++)roundBox(body,mats.darkMetal,side*1.103,.53,-.87+i*.21,.17,.017,.047,.01);
+  }
+  // Bonnet/fenders and central cabin floor: a rounded contour instead
+  // of the angular blocks used in the original placeholder.
+  const hood=loft([[-2.78,.88,1.13,1.25],[-2.62,.96,1.14,1.38],[-2.28,.99,1.17,1.43],[-1.30,.99,1.19,1.51],[-.93,.98,1.20,1.47]],mats.paint);
+  roundBox(body,mats.paint,0,1.20,.05,1.92,.36,2.13,.09);
+  // Narrow raised feature lines on the hood.
+  for(const s of [-1,1])tube([[s*.58,1.408,-2.54],[s*.62,1.462,-2.02],[s*.64,1.508,-1.34]],.011,mats.paint);
+  // Four-door cabin: glazed surfaces are individually shaped, with
+  // substantial pillars and a white gently crowned roof.
+  for(const s of [-1,1]){
+    const a=[s*.985,1.455,-1.015],b=[s*.857,2.055,-.51],c=[s*.849,2.065,.93],d=[s*.983,1.45,1.13];
+    pointPanel([a,b,c,d],mats.glass);
+    tube([a,b,c,d],.045,mats.paint);
+    tube([[s*.98,1.455,-1.01],[s*.988,1.455,.02],[s*.983,1.455,1.14]],.024,mats.seal);
+    tube([[s*.98,1.455,.07],[s*.89,1.78,.07],[s*.851,2.06,.07]],.051,mats.paint);
+    tube([[s*.971,1.46,1.13],[s*.925,1.74,1.035],[s*.85,2.055,.93]],.054,mats.paint);
+    // Door mirror arms, housings and reflective backs.
+    rod([s*.95,1.58,-.84],[s*1.14,1.61,-.84],.047,mats.black);
+    roundBox(body,mats.black,s*1.20,1.64,-.86,.24,.18,.31,.047);
+    roundBox(body,mats.paint,s*1.20,1.71,-.89,.24,.066,.29,.025);
+    roundBox(body,mats.polished,s*1.20,1.642,-.704,.194,.118,.013,.013);
+  }
+  pointPanel([[-.98,1.47,-1.03],[.98,1.47,-1.03],[.857,2.055,-.51],[-.857,2.055,-.51]],mats.glass);
+  pointPanel([[-.982,1.46,1.135],[-.85,2.055,.93],[.85,2.055,.93],[.982,1.46,1.135]],mats.glass);
+  tube([[-.98,1.472,-1.034],[0,1.465,-1.06],[.98,1.472,-1.034]],.018,mats.seal);
+  for(const s of [-1,1]){
+    rod([s*.12,1.50,-1.04],[s*.77,1.60,-.947],.014,mats.black);
+    rod([s*.36,1.535,-1.01],[s*.8,1.61,-.944],.012,mats.black);
+  }
+  loft([[-.62,.78,2.008,2.07],[-.45,.88,2.018,2.112],[.30,.90,2.025,2.132],[.83,.88,2.012,2.105],[1.02,.77,2.002,2.050]],mats.paint);
+  roundBox(body,mats.red,0,1.945,1.02,.47,.055,.034,.012);
+  // The cargo bed is genuinely hollow with rails, liner grooves and tailgate.
+  roundBox(body,mats.bed,0,.89,1.94,1.70,.12,1.67,.031);
+  for(let i=0;i<14;i++)roundBox(body,mats.black,-.74+i*.112,.966,1.94,.038,.025,1.54,.005);
+  roundBox(body,mats.bed,0,1.15,1.20,1.78,.48,.11,.027);
+  for(const s of [-1,1]){
+    roundBox(body,mats.bed,s*.86,1.16,1.95,.10,.48,1.50,.018);
+    roundBox(body,mats.black,s*.94,1.455,1.96,.19,.066,1.56,.022);
+    roundBox(body,mats.bed,s*.77,1.025,1.79,.23,.22,.83,.06);
+  }
+  roundBox(body,mats.paint,0,1.20,2.70,2.0,.48,.15,.055);
+  roundBox(body,mats.black,0,1.455,2.69,1.96,.072,.17,.022);
+  roundBox(body,mats.black,0,1.348,2.798,.34,.068,.032,.017);
+  // Grille, bumper, headlamps, tail lamps and grille protection.
+  roundBox(body,mats.black,0,1.03,-2.77,1.37,.41,.14,.065);
+  roundBox(body,mats.darkMetal,0,1.04,-2.853,1.20,.33,.035,.024);
+  for(let j=0;j<5;j++)roundBox(body,mats.polished,0,.897+j*.068,-2.883,1.16,.025,.025,.008);
+  for(let j=0;j<14;j++)roundBox(body,mats.black,-.52+j*.08,1.04,-2.899,.019,.28,.012,.004);
+  roundBox(body,mats.black,0,.70,-2.78,2.06,.25,.24,.055);
+  roundBox(body,mats.polished,0,.63,-2.90,1.95,.105,.16,.033);
+  roundBox(body,mats.black,0,.765,-2.928,1.09,.12,.042,.017);
+  for(const s of [-1,1]){
+    roundBox(body,mats.black,s*.832,1.16,-2.737,.36,.36,.105,.06);
+    roundBox(body,mats.clear,s*.832,1.21,-2.80,.30,.205,.092,.035);
+    roundBox(body,mats.clear,s*.832,1.047,-2.804,.30,.074,.09,.02);
+    roundBox(body,mats.amber,s*.98,1.17,-2.737,.06,.20,.12,.028);
+    roundBox(body,mats.polished,s*.834,1.22,-2.854,.25,.025,.018,.005);
+    roundBox(body,mats.clear,s*.84,.73,-2.89,.24,.08,.034,.015);
+    roundBox(body,mats.red,s*.925,1.16,2.775,.25,.48,.13,.043);
+    for(const y of [1.06,1.25])roundBox(body,mats.red,s*.925,y,2.85,.184,.115,.028,.018);
+    roundBox(body,mats.clear,s*.925,1.16,2.856,.184,.053,.023,.009);
+  }
+  roundBox(body,mats.darkMetal,0,.70,2.77,2.06,.24,.31,.049);
+  roundBox(body,mats.black,0,.82,2.81,2.0,.08,.26,.022);
+  // Push bar bends around the front rather than a single black plane.
+  for(const s of [-1,1]){
+    tube([[s*.55,.61,-2.95],[s*.55,.83,-3.02],[s*.55,1.21,-3.00],[s*.55,1.45,-2.91]],.057,mats.black);
+    tube([[s*.55,.76,-2.99],[s*.92,.78,-2.93],[s*1.01,.94,-2.79],[s*.95,1.17,-2.77]],.035,mats.black);
+  }
+  rod([-.55,1.42,-2.91],[.55,1.42,-2.91],.048,mats.black);
+  rod([-.56,.86,-3.01],[.56,.86,-3.01],.049,mats.black);
+  roundBox(body,mats.black,0,.78,-3.035,.42,.11,.06,.015);
+  // Light bar and antenna.
+  roundBox(body,mats.black,0,2.165,.05,1.43,.085,.27,.025);
+  for(const s of [-1,1]){
+    roundBox(body,s===-1?mats.red:mats.blue,s*.47,2.237,.05,.42,.102,.26,.031);
+    for(let j=0;j<4;j++)roundBox(body,mats.clear,s*(.30+j*.102),2.237,-.093,.036,.062,.014,.005);
+  }
+  roundBox(body,mats.clear,0,2.237,.05,.40,.10,.26,.025);
+  rod([.59,2.095,.72],[.62,2.46,.79],.012,mats.black);
+  // Hand-drawn original livery in procedural canvas textures.
+  function canvasMap(w,h,paint){
+    const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');paint(ctx,w,h);
+    const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;return tex;
+  }
+  function star(ctx,x,y,r){
+    ctx.save();ctx.translate(x,y);ctx.beginPath();
+    for(let i=0;i<12;i++){const a=-pi/2+i*pi/6,rr=i%2?r*.46:r;ctx.lineTo(rr*Math.cos(a),rr*Math.sin(a))}
+    ctx.closePath();ctx.fillStyle='#cba142';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#8c6421';ctx.stroke();
+    ctx.beginPath();ctx.arc(0,0,r*.27,0,pi*2);ctx.fillStyle='#184729';ctx.fill();ctx.restore();
+  }
+  const sideMap=canvasMap(1300,300,(c,w,h)=>{
+    c.fillStyle='#1c5539';c.beginPath();c.moveTo(0,210);c.lineTo(w,222);c.lineTo(w,270);c.lineTo(0,258);c.fill();
+    c.strokeStyle='#c5a258';c.lineWidth=11;c.beginPath();c.moveTo(0,200);c.lineTo(w,212);c.stroke();
+    star(c,115,111,85);c.fillStyle='#154b32';c.font='italic 900 138px Arial';c.textBaseline='middle';c.fillText('SHERIFF',230,105,1000);
+    c.fillStyle='#202e29';c.font='bold 48px Arial';c.letterSpacing='6px';c.fillText('WALTON COUNTY',237,172,980);
+    c.fillStyle='#f8f5e9';c.font='bold 27px Arial';c.fillText('BEACH PATROL',w-258,244);
+  });
+  const tailMap=canvasMap(1024,280,(c,w,h)=>{
+    c.fillStyle='#1a5337';c.fillRect(0,143,w,75);c.fillStyle='#caa34a';c.fillRect(0,137,w,6);
+    star(c,106,72,59);c.fillStyle='#154c2e';c.font='italic 900 103px Arial';c.textBaseline='middle';c.fillText('SHERIFF',187,75,805);
+    c.fillStyle='#f8f9f7';c.font='bold 49px Arial';c.textAlign='center';c.fillText('WALTON COUNTY',512,180,965);
+  });
+  const plateMap=canvasMap(640,220,(c,w,h)=>{
+    c.fillStyle='#e9ece9';c.fillRect(0,0,w,h);c.strokeStyle='#697a72';c.lineWidth=12;c.strokeRect(12,12,w-24,h-24);
+    c.fillStyle='#235a37';c.textAlign='center';c.font='bold 61px Arial';c.fillText('FLORIDA',320,72);
+    c.fillStyle='#142d32';c.font='bold 92px Arial';c.fillText('BEACH 20',320,177,590);
+  });
+  const decalMat=map=>new T.MeshBasicMaterial({map,transparent:true,alphaTest:.045,depthWrite:false,side:T.DoubleSide,toneMapped:false});
+  for(const s of [-1,1]){
+    const d=mesh(body,new T.PlaneGeometry(2.14,.49),decalMat(sideMap),s*1.054,1.084,.045);
+    d.rotation.y=s*pi/2;d.castShadow=false;d.renderOrder=2;
+    const stripe=mesh(body,new T.BoxGeometry(.016,.095,1.39),mats.green,s*1.055,1.193,1.96);stripe.castShadow=false;
+  }
+  const tail=mesh(body,new T.PlaneGeometry(1.68,.355),decalMat(tailMap),0,1.198,2.79);tail.castShadow=false;tail.renderOrder=2;
+  const plate=mesh(body,new T.PlaneGeometry(.414,.135),decalMat(plateMap),0,.695,2.954);plate.castShadow=false;
+  // Each wheel has its own steer pivot, rolling axis, tire tread, hub and
+  // suspension. The tread geometry is instanced to stay inexpensive.
+  const tires=[];
+  const tireProfile=[
+    [.258,-.153],[.302,-.18],[.391,-.177],[.437,-.134],[.461,-.079],[.464,.079],
+    [.437,.134],[.391,.177],[.302,.18],[.258,.154],[.258,-.153]
+  ];
+  const tireGeo=new T.LatheGeometry(tireProfile.map(([r,y])=>new T.Vector2(r,y)),56).rotateZ(pi/2);
+  const treadGeo=new T.BoxGeometry(.114,.022,.073);
+  const axleGeo=new T.CylinderGeometry(.22,.22,.045,32).rotateZ(pi/2);
+  const wheelBox=new T.BoxGeometry(.035,.16,.029);
+  for(const [front,z] of [[true,axles[0]],[false,axles[1]]])for(const side of [-1,1]){
+    const arm=new T.Group();arm.position.set(side*.975,.466,z);root.add(arm);
+    const pivot=new T.Group();arm.add(pivot);
+    const spin=new T.Group();pivot.add(spin);
+    mesh(spin,tireGeo,mats.rubber);
+    const tread=new T.InstancedMesh(treadGeo,mats.tread,48*3);
+    const d=new T.Object3D();let k=0;
+    for(let i=0;i<48;i++)for(let l=-1;l<=1;l++){
+      const a=(i+(l===0?.5:0))*pi/24;
+      d.position.set(l*.099,.463*Math.cos(a),.463*Math.sin(a));d.rotation.set(a,0,l*.19);d.updateMatrix();tread.setMatrixAt(k++,d.matrix);
+    }
+    tread.castShadow=true;tread.receiveShadow=true;spin.add(tread);
+    mesh(spin,new T.CylinderGeometry(.245,.245,.052,48).rotateZ(pi/2),mats.darkMetal,side*.139,0,0);
+    mesh(spin,new T.TorusGeometry(.246,.021,8,48).rotateY(pi/2),mats.alloy,side*.172,0,0);
+    mesh(spin,axleGeo,mats.black,side*.176,0,0);
+    for(let j=0;j<6;j++){
+      const a=j*pi/3;
+      for(const off of [-.10,.10]){
+        const q=mesh(spin,wheelBox,mats.alloy,side*.181,.146*Math.cos(a+off),.146*Math.sin(a+off));
+        q.rotation.x=a+off;
+      }
+      mesh(spin,new T.CylinderGeometry(.014,.014,.024,10).rotateZ(pi/2),mats.polished,side*.214,.056*Math.cos(a),.056*Math.sin(a));
+    }
+    mesh(spin,new T.CylinderGeometry(.083,.083,.035,28).rotateZ(pi/2),mats.alloy,side*.206,0,0);
+    // Visible spring and shock mounted behind the tire.
+    const springPts=[];for(let j=0;j<=90;j++){const a=j/90*pi*12;springPts.push([side*.66+.086*Math.cos(a),.54+j/90*.38,z+.086*Math.sin(a)])}
+    tube(springPts,.017,mats.gold,body);
+    rod([side*.66,.44,z],[side*.66,.93,z],.027,mats.darkMetal,body);
+    tires.push({arm,pivot,spin,front,side,z});
+  }
+  // Apply chassis springs and individual wheel contacts; model remains
+  // fully dimensional at every viewing angle.
+  function pose({heave=0,pitch=0,roll=0,depths=[0,0,0,0],wheelPhase=0,steer=0}={}){
+    body.position.y=heave;body.rotation.set(pitch,0,roll,'YXZ');
+    for(let i=0;i<tires.length;i++){
+      const t=tires[i];t.arm.position.y=.466-(depths[i]??0)*.98;
+      t.pivot.rotation.y=t.front?-steer:0;t.spin.rotation.x=-wheelPhase;
+    }
+  }
+  return {root,body,tires,pose,materials:mats};
+}
