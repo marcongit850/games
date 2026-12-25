@@ -1,5 +1,5 @@
 import * as T from './three.module.min.js';
-import {makeLabPeople} from './beach-people-lab.js?v=1';
+import {makeLabPeople} from './beach-people-lab.js?v=2';
 import {RGBELoader} from './RGBELoader.js';
 import {createSheriffTruck} from './sheriff-prototype-model.js?v=5';
 import {makeBeachProps} from './beach-prop-models.js?v=2';
@@ -7,13 +7,14 @@ import {batchStaticMeshes} from './vehicle-batching.js';
 import {makeBeachGulls} from './beach-v2-gulls.js?v=1';
 const $=id=>document.getElementById(id), PI=Math.PI,clamp=T.MathUtils.clamp,time={value:0};
 const scene=new T.Scene();scene.background=new T.Color(0xadddef);scene.fog=new T.FogExp2(0xa9cbd9,.0027);
+const compact=innerWidth<650||(typeof location!=='undefined'&&new URLSearchParams(location.search).has('lite'));
 const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
-const maxPixelRatio=Math.min(devicePixelRatio,innerWidth<650?1.20:1.45);let pixelRatio=maxPixelRatio;renderer.setPixelRatio(pixelRatio);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.88;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;$('stage').appendChild(renderer.domElement);
+const maxPixelRatio=Math.min(devicePixelRatio,compact?1.0:1.25);let pixelRatio=maxPixelRatio;renderer.setPixelRatio(pixelRatio);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.88;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;$('stage').appendChild(renderer.domElement);
 const camera=new T.PerspectiveCamera(57,1,.07,950);
 function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}addEventListener('resize',resize);resize();
 const loader=new T.TextureLoader();
 function tex(url,repeat=1,color=false){const m=loader.load(url);m.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;m.wrapS=m.wrapT=T.RepeatWrapping;m.repeat.set(repeat,repeat);m.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return m}
-const sun=new T.DirectionalLight(0xfff5e5,2.45);sun.position.set(-11,20,7);sun.target.position.set(6,0,0);sun.castShadow=true;sun.shadow.mapSize.set(innerWidth<650?1024:2048,innerWidth<650?1024:2048);sun.shadow.camera.left=-26;sun.shadow.camera.right=26;sun.shadow.camera.top=26;sun.shadow.camera.bottom=-26;sun.shadow.camera.near=1;sun.shadow.camera.far=80;sun.shadow.bias=-.00014;sun.shadow.normalBias=.015;sun.shadow.radius=2;scene.add(sun,sun.target,new T.HemisphereLight(0xc8e5ff,0xc6b99e,.58));
+const sun=new T.DirectionalLight(0xfff5e5,2.45);sun.position.set(-11,20,7);sun.target.position.set(6,0,0);sun.castShadow=true;sun.shadow.mapSize.set(compact?768:1536,compact?768:1536);sun.shadow.camera.left=-26;sun.shadow.camera.right=26;sun.shadow.camera.top=26;sun.shadow.camera.bottom=-26;sun.shadow.camera.near=1;sun.shadow.camera.far=80;sun.shadow.bias=-.00014;sun.shadow.normalBias=.015;sun.shadow.radius=2;scene.add(sun,sun.target,new T.HemisphereLight(0xc8e5ff,0xc6b99e,.58));
 new RGBELoader().load('/assets/lab/daylight.hdr',hdr=>{hdr.mapping=T.EquirectangularReflectionMapping;const p=new T.PMREMGenerator(renderer);scene.environment=p.fromEquirectangular(hdr).texture;scene.environmentIntensity=.40;p.dispose();hdr.dispose()},undefined,e=>console.warn('HDR fallback',e));
 const skyReady={value:0},sky=loader.load('/assets/sky.webp',()=>skyReady.value=1);
 sky.colorSpace=T.SRGBColorSpace;
@@ -31,7 +32,7 @@ function ground(x,z){
  return y;
 }
 const dry=tex('/assets/dry-sand.webp',1,true),normal=tex('/assets/lab/sand-normal.webp',1),wet=tex('/assets/lab/wet-albedo.webp',1,true),rough=tex('/assets/lab/sand-rough.webp',1),micro=tex('/assets/lab/sand-albedo.webp',1,true);
-const g=new T.PlaneGeometry(83,390,innerWidth<650?95:145,innerWidth<650?180:260).rotateX(-PI/2),p=g.attributes.position,uv=g.attributes.uv;
+const g=new T.PlaneGeometry(83,390,compact?95:145,compact?180:260).rotateX(-PI/2),p=g.attributes.position,uv=g.attributes.uv;
 for(let i=0;i<p.count;i++){const x=p.getX(i)+9,z=p.getZ(i);p.setX(i,x);p.setY(i,ground(x,z));uv.setXY(i,x*.48,z*.48)}g.computeVertexNormals();
 const noise=`float hash(vec2 p){vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}float fb(vec2 p){return n(p)*.54+n(p*2.1)*.27+n(p*4.2)*.13+n(p*8.5)*.06;}`;
 const contact={value:new T.Vector2(5.5,6)},heading={value:0};
@@ -65,9 +66,9 @@ sandMat.customProgramCacheKey=()=> 'walton-lab-sand-2';
 const beach=new T.Mesh(g,sandMat);beach.receiveShadow=true;scene.add(beach);
 // Use the original photographic water atlas for real irregular caustics / foam,
 // alongside animated wave geometry, directional reflected sunlight and surf.
-const waterAtlas=tex('/assets/surfaces.webp',1,false);
+const waterAtlas=tex('/assets/surfaces.webp',1,false),swimWake={value:new T.Vector2(-1000,-1000)};
 const wave=`float wave(vec2 p){float a=smoothstep(.10,2.5,-p.x);float f=1.-smoothstep(22.,31.,-p.x);return a*f*(.11*sin(p.x*1.82-t*2.18+sin(p.y*.32)*.85)+.035*sin(p.x*3.65+p.y*.78-t*3.4)+.018*sin(p.x*6.2-p.y*1.18-t*4.7));}`;
-const waterMat=new T.ShaderMaterial({side:T.DoubleSide,toneMapped:false,uniforms:{t:time,atlas:{value:waterAtlas}},vertexShader:`uniform float t;varying vec3 w; ${wave} void main(){w=(modelMatrix*vec4(position,1.)).xyz;float edgeOffset=.42+.26*sin(t*1.28+w.z*.19)+.10*sin(w.z*.86-t*.83);float bed=w.x<0.?max(-4.,w.x*.135):-.115*exp(-w.x*.63);w.y=max(bed+.024,-.075+wave(w.xz)+.06*exp(-pow((w.x-edgeOffset)/.86,2.)));gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,fragmentShader:`uniform float t;uniform sampler2D atlas;varying vec3 w;${noise}${wave}
+const waterMat=new T.ShaderMaterial({side:T.DoubleSide,toneMapped:false,uniforms:{t:time,atlas:{value:waterAtlas},swimWake},vertexShader:`uniform float t;varying vec3 w; ${wave} void main(){w=(modelMatrix*vec4(position,1.)).xyz;float edgeOffset=.42+.26*sin(t*1.28+w.z*.19)+.10*sin(w.z*.86-t*.83);float bed=w.x<0.?max(-4.,w.x*.135):-.115*exp(-w.x*.63);w.y=max(bed+.024,-.075+wave(w.xz)+.06*exp(-pow((w.x-edgeOffset)/.86,2.)));gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,fragmentShader:`uniform float t;uniform sampler2D atlas;uniform vec2 swimWake;varying vec3 w;${noise}${wave}
 vec2 tiled(vec2 x){return fract(x);}
 vec3 sampleAqua(vec2 uv){return texture2D(atlas,vec2(.008,.008)+tiled(uv)*.484).rgb;}
 float sampleFoam(vec2 uv){return texture2D(atlas,vec2(.508,.008)+tiled(uv)*.484).r;}
@@ -99,11 +100,16 @@ void main(){
  float fragmented=smoothstep(.36,.61,fb(p*vec2(.5,1.3)+t*.04));
  float wash=(1.-smoothstep(.025,.34,abs(p.x-edge+.12*fb(p*5.))))*(.40+.8*lace);
  float froth=clamp(breaker*(.38+.62*lace)*fragmented*.86+wash,0.,1.);
+ vec2 fromSwim=p-swimWake;
+ float wakeDist=length(fromSwim*vec2(1.65,.75));
+ float wake=(1.-smoothstep(.20,1.3,wakeDist))*smoothstep(.20,.40,wakeDist)*(.45+.55*lace);
+ float pulse=.5+.5*sin(wakeDist*18.-t*5.2);
+ froth=clamp(froth+wake*pulse*.44,0.,1.);
  col=mix(col,vec3(.98,.99,.97),froth);
  float haze=smoothstep(80.,800.,length(w-cameraPosition));col=mix(col,vec3(.30,.56,.65),haze*.60);
  gl_FragColor=vec4(clamp(col,0.,1.),1.);
  }`});
-const nearWater=new T.Mesh(new T.PlaneGeometry(34,390,innerWidth<650?51:92,innerWidth<650?180:330).rotateX(-PI/2).translate(-16,0,0),waterMat);scene.add(nearWater);
+const nearWater=new T.Mesh(new T.PlaneGeometry(34,390,compact?51:92,compact?180:330).rotateX(-PI/2).translate(-16,0,0),waterMat);scene.add(nearWater);
 // The distant water shares the same shader but does not spend vertices on surf.
 const seaFar=new T.Mesh(new T.PlaneGeometry(742,1800,11,38).rotateX(-PI/2).translate(-404,0,0),waterMat);scene.add(seaFar);
 for(const side of [-1,1]){const endSea=new T.Mesh(new T.PlaneGeometry(34,705,12,14).rotateX(-PI/2).translate(-16,0,side*547.5),waterMat);scene.add(endSea);}
@@ -112,13 +118,13 @@ for(const side of [-1,1]){const endSea=new T.Mesh(new T.PlaneGeometry(34,705,12,
 let seed=9124;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
 const verts=[],cols=[],indices=[],oatPositions=[],oatColors=[];
 const pathZ=[-48,-6,41];
-const clumps=innerWidth<650?510:850;
+const clumps=compact?510:850;
 for(let i=0;i<clumps;i++){
  const cz=-125+rand()*250,cx=26.9+rand()*12.4;
  if(pathZ.some(z=>Math.abs(z-cz)<1.1))continue;
  // patches of open sand between taller clumps
  const patch=.58+.21*Math.sin(cz*.32+cx*1.1)+.2*Math.cos(cz*.63-cx*.76);if(rand()>patch+.19)continue;
- const baseHeight=.40+rand()*.65,bladeCount=innerWidth<650?10:16;
+ const baseHeight=.40+rand()*.65,bladeCount=compact?10:16;
  for(let j=0;j<bladeCount;j++){
  let x=cx+(rand()-.5)*1.12,z=cz+(rand()-.5)*1.18,y=ground(x,z);const h=baseHeight*(.55+rand()*.66),a=rand()*PI*2,width=.015+rand()*.019,lean=.20+rand()*.49;
  let c=new T.Color().setHSL(.115+rand()*.105,.32+rand()*.30,.22+rand()*.20);let start=verts.length/3;
@@ -236,14 +242,14 @@ for(const z of pathZ){
  batchStaticMeshes(T,B);
 }
 // Low drifted sand clumps, sea-shell fragments and a few bleached timber pieces.
-const shellGeo=new T.SphereGeometry(1,6,4),shellMat=new T.MeshStandardMaterial({color:0xe9dfcb,roughness:.92}),shells=new T.InstancedMesh(shellGeo,shellMat,innerWidth<650?180:360);
+const shellGeo=new T.SphereGeometry(1,6,4),shellMat=new T.MeshStandardMaterial({color:0xe9dfcb,roughness:.92}),shells=new T.InstancedMesh(shellGeo,shellMat,compact?180:360);
 for(let i=0;i<shells.count;i++){let x=1.6+rand()*7.8,z=-95+rand()*190;dummy.position.set(x,ground(x,z)+.013,z);dummy.scale.set(.014+rand()*.033,.008+rand()*.009,.018+rand()*.033);dummy.rotation.y=rand()*PI;dummy.updateMatrix();shells.setMatrixAt(i,dummy.matrix);shells.setColorAt(i,new T.Color().setHSL(.08+rand()*.07,.12,.50+rand()*.25))}shells.instanceMatrix.needsUpdate=true;scene.add(shells);
 // Props, vehicle and rigged character movement.
 const props=makeBeachProps(T);function addProp(o,x,z,yaw=0){o.position.set(x,ground(x,z)+.015,z);o.rotation.y=yaw;batchStaticMeshes(T,o);scene.add(o);return o}
 addProp(props.sign('welcome'),10.8,2.0,0);for(const [x,z,color] of [[10.5,-5.8,'blue'],[16,-16.0,'orange'],[11.4,18,'blue'],[21,2,'blue'],[14,-32,'orange'],[17,-49,'blue'],[12,-62,'blue'],[20,36,'orange'],[16,55,'blue']]){addProp(props.umbrella(color),x,z);addProp(props.chair('portable',color),x-.3,z-.65,PI/2);addProp(props.chair('portable',color),x-.3,z+.5,PI/2);addProp(props.cooler(),x+.5,z+1.0)}
 addProp(props.towel('pink'),9,-3,.4);addProp(props.castle(),8.7,-12,.4);
 const truck=createSheriffTruck(T,'sheriff');scene.add(truck.root);truck.root.position.set(5.5,0,6);
-const crowd=makeLabPeople(scene,ground,{mobile:innerWidth<650});
+const crowd=makeLabPeople(scene,ground,{mobile:compact});
 const people=crowd.people,loadErrors=crowd.errors;
 $('status').hidden=true;
 crowd.ready.then(()=>{if(loadErrors.length)console.warn('Some character assets were unavailable',loadErrors);$('people').disabled=!people.length;});
@@ -269,7 +275,9 @@ function step(dt){
  if(player.z<-39)player.z=36;if(player.z>39)player.z=-36;player.wheel+=player.speed*dt/.45;contact.value.set(player.x,player.z);heading.value=player.yaw;
  truck.root.position.set(player.x,ground(player.x,player.z)+.02,player.z);truck.root.rotation.y=player.yaw;truck.pose({wheelPhase:player.wheel,steer:steering*.33,heave:.014*Math.sin(tm*8)*Math.min(1,Math.abs(player.speed)),roll:steering*.011});
  const watching=camMode===3&&people[subject]?people[subject]:null;
- crowd.update(tm,dt,watching?{x:watching.x,z:watching.z}:player,watching?subject:-1);
+ crowd.update(tm,dt,watching?{x:watching.x,z:watching.z}:player,watching?subject:-1,pixelRatio/maxPixelRatio);
+ const swimmer=people.find(p=>p.role==='swim');if(swimmer)swimWake.value.set(swimmer.x+Math.sin(swimmer.yaw)*.65,swimmer.z+Math.cos(swimmer.yaw)*.65);
+
  gulls.update(tm,dt,player,true);
  if(watching){
   const yaw=watching.yaw+.50+orbit,height=watching.height*watching.root.scale.y;
@@ -285,11 +293,14 @@ function step(dt){
  }
  camera.position.lerp(desired,frames===0||jumpCamera?1:1-Math.exp(-dt*6));jumpCamera=false;camera.lookAt(target);$('speed').textContent=Math.round(Math.abs(player.speed)*2.237);
 }
-let perfElapsed=0,perfFrames=0,stableWindows=0;
+let perfElapsed=0,perfFrames=0,stableWindows=0,contextLost=false;
+renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true;$('status').hidden=false;$('status').textContent='Graphics paused. Reconnecting the renderer…';});
+renderer.domElement.addEventListener('webglcontextrestored',()=>{contextLost=false;pixelRatio=Math.max(.60,Math.min(pixelRatio,.75));renderer.setPixelRatio(pixelRatio);resize();$('status').hidden=true;});
+
 function frame(now){const elapsed=Math.max(.001,(now-last)/1000);last=now;const dt=Math.min(.065,elapsed);
- if(!document.hidden){step(dt);renderer.render(scene,camera);frames++;perfElapsed+=Math.min(.45,elapsed);perfFrames++;
-  if(perfElapsed>=2.5&&perfFrames>=8){const rate=perfFrames/perfElapsed;
-   if(rate<26&&pixelRatio>.70){pixelRatio=Math.max(.70,pixelRatio*.84);renderer.setPixelRatio(pixelRatio);resize();stableWindows=0}
+ if(!document.hidden&&!contextLost){step(dt);renderer.render(scene,camera);frames++;perfElapsed+=Math.min(1.5,elapsed);perfFrames++;
+  if(perfElapsed>=1.8&&perfFrames>=3){const rate=perfFrames/perfElapsed;
+   if(rate<25&&pixelRatio>.60){pixelRatio=Math.max(.60,pixelRatio*.78);renderer.setPixelRatio(pixelRatio);resize();stableWindows=0}
    else if(rate>54&&pixelRatio<maxPixelRatio){if(++stableWindows>=3){pixelRatio=Math.min(maxPixelRatio,pixelRatio*1.10);renderer.setPixelRatio(pixelRatio);resize();stableWindows=0}}
    else stableWindows=0;perfElapsed=0;perfFrames=0;
   }

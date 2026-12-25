@@ -202,6 +202,11 @@ function poseChat(p,t){
  const h=p.height,b=p.bones,gesture=Math.max(0,Math.sin(t*.65+p.phase));
  arm(p,'Left',.24*h/1.7,h*.57,.08+.15*gesture);arm(p,'Right',-.20*h/1.7,h*(.52+.15*gesture),.14+.16*gesture);b.Head?.rotateY(.09*Math.sin(t*.70+p.phase));
 }
+function seaHeight(x,z,t){
+ const smooth=(a,b,v)=>{let q=clamp((v-a)/(b-a),0,1);return q*q*(3-2*q)};
+ const amp=smooth(.10,2.5,-x)*(1-smooth(22,31,-x));
+ return -.075+amp*(.11*Math.sin(x*1.82-t*2.18+Math.sin(z*.32)*.85)+.035*Math.sin(x*3.65+z*.78-t*3.4)+.018*Math.sin(x*6.2-z*1.18-t*4.7))
+}
 function poseSwim(p,t){
  const b=p.bones,h=p.height,phase=t*2.9+p.phase;
  // A continuous freestyle cycle: each hand reaches, pulls under water,
@@ -244,11 +249,16 @@ export function makeLabPeople(scene,ground,{mobile=false}={}){
  function spawn(spec,gltf,normalStride){
   const root=cloneRig(gltf.scene),b=bonesOf(root);root.name=spec.name;dress(root,spec);personalizeFace(root,spec);
   const meterScale=spec.size;root.scale.set(meterScale*spec.build,meterScale,meterScale*(.99+(spec.build-1)*.65));
+  // The skin is animated in model space. A conservative whole-body bounding
+  // sphere covers walking, seated and swim poses while allowing real camera
+  // and shadow frustum culling, instead of drawing every skin behind the player.
+  root.traverse(o=>{if(o.isSkinnedMesh){o.boundingSphere=new T.Sphere(new T.Vector3(0,.86,0),1.36);o.frustumCulled=true;}});
+
   const mixer=new T.AnimationMixer(root),clips={};for(const c of gltf.animations)clips[c.name.toLowerCase()]=mixer.clipAction(c);
   const idle=clips.idle,walk=clips.walk;idle?.play();walk?.play();idle?.setEffectiveWeight(1);walk?.setEffectiveWeight(0);mixer.setTime(spec.phase);
   root.updateMatrixWorld(true);
   const box=new T.Box3().setFromObject(root,true),height=(box.max.y-box.min.y)/meterScale;
-  const p={spec,root,bones:b,mixer,idle,walk,height,x:spec.x,z:spec.z,yaw:spec.yaw??0,phase:spec.phase,role:spec.role,waypoint:0,speed:0,gait:normalStride*meterScale,visible:true,poseClock:.12};
+  const p={spec,root,bones:b,mixer,idle,walk,height,x:spec.x,z:spec.z,yaw:spec.yaw??0,phase:spec.phase,role:spec.role,waypoint:0,speed:0,gait:normalStride*meterScale,visible:true,poseClock:.12,shadowState:null};
   if(spec.route){const target=spec.route[0];p.yaw=Math.atan2(target[0]-p.x,target[1]-p.z);}
   if(spec.hat)addHat(p,spec.hat);if(spec.glasses)addSunglasses(p);if(spec.bag)addBag(p);
   root.position.set(p.x,ground(p.x,p.z)+.027,p.z);root.rotation.order='YXZ';root.rotation.y=p.yaw;scene.add(root);
@@ -259,7 +269,14 @@ export function makeLabPeople(scene,ground,{mobile=false}={}){
   try{const gltf=await loadRig(path,num);rigs[sex]=gltf;const stride=calibrate(gltf);for(const spec of CAST.filter(x=>x.sex===sex))spawn(spec,gltf,stride);loaded++;}
   catch(e){errors.push(String(e));console.error('Beach character template',sex,e)}
  })).then(()=>{people.sort((a,b)=>CAST.indexOf(a.spec)-CAST.indexOf(b.spec));return people});
- function update(t,dt,focus,selected=-1){
+ function update(t,dt,focus,selected=-1,quality=1){
+  // Retain the cast and routes even when too distant to draw. Limit the live
+  // skinned actors on slower phones/GPUs without teleporting a visible person.
+  const radius=quality<.78?25:mobile?31:46;
+  const cap=quality<.78?7:mobile?9:12;
+  const ranked=people.map((p,i)=>({i,d:Math.hypot(p.x-focus.x,p.z-focus.z)})).sort((a,b)=>(a.i===selected?-1:a.d)-(b.i===selected?-1:b.d));
+  const visible=new Set(ranked.filter(q=>q.i===selected||q.d<radius).slice(0,cap).map(q=>q.i));
+
   for(let i=0;i<people.length;i++){
    const p=people[i],s=p.spec,b=p.bones;
    if(p.role==='walk'){
@@ -269,15 +286,18 @@ export function makeLabPeople(scene,ground,{mobile=false}={}){
     const delta=Math.atan2(Math.sin(desired-p.yaw),Math.cos(desired-p.yaw));p.yaw+=clamp(delta,-dt*2.8,dt*2.8);
     const turn=1.-clamp(Math.abs(delta)/1.15,0,1),want=s.pace*turn*clamp(dist+.20,.3,1);
     p.speed=lerp(p.speed,want,1-Math.exp(-dt*3.5));p.x+=Math.sin(p.yaw)*p.speed*dt;p.z+=Math.cos(p.yaw)*p.speed*dt;
-   }else if(p.role==='swim'){p.x=s.x+.42*Math.sin(t*.12);p.z=s.z+3.1*Math.sin(t*.12);p.yaw=Math.cos(t*.12)>=0?0:PI;}
+   }else if(p.role==='swim'){p.x=s.x+.42*Math.sin(t*.12);p.z=s.z+3.1*Math.sin(t*.12);const desired=Math.cos(t*.12)>=0?0:PI;const d=Math.atan2(Math.sin(desired-p.yaw),Math.cos(desired-p.yaw));p.yaw+=clamp(d,-dt*1.4,dt*1.4);}
    const near= Math.hypot(p.x-focus.x,p.z-focus.z);
-   p.root.visible=i===selected||near<(mobile?31:48);
+   p.root.visible=visible.has(i);
+   const shadow=i===selected||near<(quality<.78?8:mobile?11:19);
+   if(shadow!==p.shadowState){p.root.traverse(o=>{if(o.isMesh)o.castShadow=shadow&&!/eyebrow|eyelash/i.test(o.material?.name||'');});p.shadowState=shadow;}
+
    if(p.fishing){p.fishing.group.visible=p.root.visible;p.fishing.line.visible=p.root.visible;p.fishing.float.visible=p.root.visible;}
-   p.root.position.set(p.x,p.role==='swim'?.10+.043*Math.sin(t*2.2):ground(p.x,p.z)+.027,p.z);
+   p.root.position.set(p.x,p.role==='swim'?seaHeight(p.x,p.z+Math.cos(p.yaw)*p.height*.45,t)+.012+.021*Math.sin(t*2.2):ground(p.x,p.z)+.027,p.z);
    p.root.rotation.set(p.role==='swim'?PI/2:0,p.yaw,0,'YXZ');
    if(!p.root.visible){p.poseClock=.12;continue;}
    p.poseClock=Math.min(.15,p.poseClock+dt);
-   if(p.poseClock<(i===selected?0:(near>19||mobile)?1/24:1/30))continue;
+   if(p.poseClock<(i===selected?0:(near>18||quality<.78)?1/16:mobile?1/24:1/30))continue;
    const poseDt=p.poseClock;p.poseClock=0;
    const w=p.role==='walk'?clamp(p.speed/.68,0,1):0;
    p.walk?.setEffectiveWeight(w);p.idle?.setEffectiveWeight(1-w);p.walk?.setEffectiveTimeScale(clamp(p.speed/Math.max(.5,p.gait),.2,1.35));
