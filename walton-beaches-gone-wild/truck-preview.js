@@ -1,12 +1,12 @@
 import * as T from './three.module.min.js';
-import {createSheriffTruck} from './sheriff-prototype-model.js';
+import {createSheriffTruck} from './sheriff-prototype-model.js?v=2';
 import {DIG_SITE,holeCutGLSL,createDigHole,tireDepths,suspensionState,stepRide,resetRide} from './beach-hole.js';
 import {attachRollingWheels} from './rolling-wheels.js';
 const $=id=>document.getElementById(id),stage=$('stage'),status=$('status'),clamp=T.MathUtils.clamp,pi=Math.PI;
 const r={width:2.72,height:2.45,halfW:1.12,halfL:2.55};
 let R;
 try{R=new T.WebGLRenderer({antialias:true,alpha:false,highPerformance:true});}catch(e){status.textContent='This device does not support WebGL.';throw e}
-R.setPixelRatio(Math.min(devicePixelRatio,1.5));R.outputColorSpace=T.SRGBColorSpace;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=1.16;
+R.setPixelRatio(Math.min(devicePixelRatio,1.5));R.outputColorSpace=T.SRGBColorSpace;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=.94;
 R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.autoClear=false;
 stage.prepend(R.domElement);
 const loader=new T.TextureLoader(),clock={value:0};
@@ -37,10 +37,10 @@ float fb(vec2 p){return .54*n(p)+.26*n(p*2.11)+.13*n(p*4.23)+.07*n(p*8.5);}
 `;
 
 function makeScene(){
- const S=new T.Scene();S.environment=env;S.environmentIntensity=.83;
- const sun=new T.DirectionalLight(0xfff3d9,3.3);sun.position.set(-10,18,DIG_SITE.z+10);sun.target.position.set(4,0,DIG_SITE.z);
+ const S=new T.Scene();S.environment=env;S.environmentIntensity=.70;
+ const sun=new T.DirectionalLight(0xfff3d9,2.2);sun.position.set(-10,18,DIG_SITE.z+10);sun.target.position.set(4,0,DIG_SITE.z);
  sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);sun.shadow.camera.left=-20;sun.shadow.camera.right=20;sun.shadow.camera.top=20;sun.shadow.camera.bottom=-20;sun.shadow.camera.near=.2;sun.shadow.camera.far=55;sun.shadow.normalBias=.025;sun.shadow.bias=-.00015;
- S.add(sun,sun.target,new T.HemisphereLight(0xc7e8ff,0xe6d4b0,1.65));
+ S.add(sun,sun.target,new T.HemisphereLight(0xc7e8ff,0xe6d4b0,1.05));
  function surface(geo,frag,vert){
   const m=new T.Mesh(geo,new T.ShaderMaterial({side:T.DoubleSide,uniforms:{t:clock,atlas:{value:atlas},texReady,skyMap:{value:skyMap},skyReady},vertexShader:vert||'varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',fragmentShader:'varying vec3 w;uniform float t;uniform sampler2D atlas;uniform float texReady;uniform sampler2D skyMap;uniform float skyReady;'+noise+'void main(){'+frag+'gl_FragColor=vec4(col,1.);}'}));S.add(m);return m;
  }
@@ -111,7 +111,7 @@ S.add(createDigHole(T,atlas,texReady));
  for(let z=DIG_SITE.z-100;z<=DIG_SITE.z+90;z+=49){
    const d=new T.Mesh(new T.PlaneGeometry(55,18),dunesMat);d.rotation.y=-pi/2;d.position.set(37,8.5,z);S.add(d);
  }
- const shadowPlane=new T.Mesh(new T.PlaneGeometry(28,55).rotateX(-pi/2),new T.ShadowMaterial({opacity:.30,depthWrite:false}));
+ const shadowPlane=new T.Mesh(new T.PlaneGeometry(28,55).rotateX(-pi/2),new T.ShadowMaterial({opacity:.22,depthWrite:false}));
  shadowPlane.position.set(12,.012,DIG_SITE.z);shadowPlane.receiveShadow=true;S.add(shadowPlane);
  const c=new T.PerspectiveCamera(47,1,.08,300);
  return {S,C:c,sky,shadowPlane};
@@ -202,7 +202,7 @@ function loop(now){
  const key=keys[sector],flip=sector!==0&&sector!==4&&Math.sin(view)<0;
  const map=oldTexture(key,flip);
  if(oldTruck.material.map!==map){oldTruck.material.map=map;oldTruck.material.needsUpdate=true;wheelFX.setAsset(key);}
- oldTruck.scale.set(Math.hypot(r.width*Math.cos(a),r.halfL*2*Math.sin(a)),r.height,1);
+ oldTruck.scale.set(Math.hypot(2.92*Math.cos(a),6.02*Math.sin(a))*1.07,2.68,1);
  oldTruck.material.rotation=state.roll*Math.cos(view)-state.pitch*Math.sin(view);wheelFX.setPhase(wheelPhase);
  R.setScissorTest(false);R.setClearColor(0x102329,1);R.clear(true,true,true);
  renderPanel(old,$('oldPanel'));renderPanel(modern,$('newPanel'));R.setScissorTest(false);
